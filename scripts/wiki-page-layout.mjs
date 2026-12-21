@@ -1,6 +1,24 @@
 const escape = text => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+// Link-preview tags (Open Graph, X card) derived from the page's own head; the image size must match the PNG.
+function linkPreview(html, source) {
+  html = html.replace(/^[ \t]*<meta (?:property="og:|name="twitter:)[^>]*>\n/gm, '');
+  const canonical = /^([ \t]*)<link rel="canonical" href="([^"]+)">$/m.exec(html);
+  if (!canonical) return html;
+  const title = /<title>([^<]+)<\/title>/.exec(html)?.[1];
+  const description = /<meta name="description" content="([^"]+)">/.exec(html)?.[1];
+  if (!title || !description) throw new Error('Link preview needs a title and description: ' + source);
+  const og = {
+    type: 'website', site_name: 'HydIR', title: title.replaceAll('"', '&quot;'), description, url: canonical[2],
+    image: 'https://hydir.wiki/assets/hydir-social-preview.png', 'image:width': 1200, 'image:height': 630,
+    'image:alt': 'White HydIR dragon logo on a blue background'
+  };
+  const tags = Object.entries(og).map(([key, value]) => `<meta property="og:${key}" content="${value}">`)
+    .concat('<meta name="twitter:card" content="summary_large_image">');
+  const end = canonical.index + canonical[0].length;
+  return html.slice(0, end) + tags.map(tag => '\n' + canonical[1] + tag).join('') + html.slice(end);
+}
 export function polishWikiPage(html, { toc = true, source = 'blog/index.html' } = {}) {
-  html = html.replace(/\r\n/g, '\n');
+  html = linkPreview(html.replace(/\r\n/g, '\n'), source);
   // Recompute generated navigation; preserve authored section IDs and links.
   html = html.replace(/<!-- page-toc -->[\s\S]*?<!-- \/page-toc -->\s*/g, '');
   const used = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
