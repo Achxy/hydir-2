@@ -108,23 +108,6 @@ The last row represents $-128+(-128)$ under the signed interpretation. One resul
 
 HydIR's [`emit_flags` implementation](https://github.com/Achxy/hydir-2/blob/b00835d7568801738a2ee01e42f6bd11ae537e81/crates/hydir-backend/src/cfg.rs) uses precisely this shape: signed comparisons extract sign information, Boolean operations construct OF, and an unsigned comparison constructs CF. The [Intel instruction manuals](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) are the architectural reference for the underlying ADD, SUB, CMP, TEST, and conditional-jump behavior.
 
-<section class="lab" id="flags-lab" hidden aria-labelledby="flags-lab-title">
-<h3 id="flags-lab-title">Try the flag equations in eight bits</h3>
-<p>Enter unsigned bit patterns from 0 to 255. The same result is interpreted both ways below.</p>
-<div class="lab-controls">
-<label>Operand a<input id="flag-a" type="number" min="0" max="255" step="1" value="127"></label>
-<label>Operation<select id="flag-op"><option value="add">Add</option><option value="sub">Subtract</option></select></label>
-<label>Operand b<input id="flag-b" type="number" min="0" max="255" step="1" value="1"></label>
-</div>
-<div class="lab-presets"><button type="button" data-flag-preset="127,1,add">127 + 1</button><button type="button" data-flag-preset="255,1,add">255 + 1</button><button type="button" data-flag-preset="128,1,sub">128 − 1</button></div>
-<div role="status" aria-live="polite" aria-atomic="true">
-<p class="lab-result" id="flag-bits">10000000</p>
-<p id="flag-interpretation">Unsigned 128 · Signed −128</p>
-<dl class="flag-row"><div><dt>Carry / borrow</dt><dd id="flag-cf">0</dd></div><div><dt>Overflow</dt><dd id="flag-of">1</dd></div><div><dt>Zero</dt><dd id="flag-zf">0</dd></div><div><dt>Sign</dt><dd id="flag-sf">1</dd></div></dl>
-<p id="flag-explanation">127 + 1 = 128 is outside the signed eight-bit range.</p>
-</div>
-</section>
-
 ## Recovering a comparison from subtraction
 
 `cmp a, b` in Intel operand order computes the flags of $a-b$ without storing the difference. The repository's assembly uses AT&T syntax, where `cmpq %rsi, %rdi` means RDI minus RSI. Reversing that operand order reverses the meaning of an unsigned branch.

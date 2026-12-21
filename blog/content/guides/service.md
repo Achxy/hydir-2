@@ -1,11 +1,11 @@
 # Authenticated service
 
 `hydird` stores revisioned projects and provides explicit ELF upload,
-inspection, CFG and global-effect analysis, scalar lift/C artifacts, named
-pass experiments, annotations, restricted rebuild/patch operations, and
+inspection, CFG and global-effect analysis, scalar lift and C artifacts, named
+pass experiments, annotations, restricted rebuild and patch operations, and
 durable jobs. The mounted `hydir.v1` and `hydir.v2` services retain existing
 operations. `hydir.v3` adds native program-analysis jobs and per-stage artifact
-retrieval. The remote CLI covers the established v1/v2 commands; the
+retrieval. The remote CLI covers the established v1 and v2 commands. The
 [Python SDK](../../../sdk/python/README.md) negotiates v3, then v2 or v1 when a newer
 service is unavailable. The service never executes uploaded binaries.
 
@@ -28,8 +28,9 @@ cargo run --locked --bin hydirctl -- remote upload <project-id> <expected-revisi
 
 Project creation returns an ID and revision. Upload is the explicit transfer
 boundary and creates a new immutable binary revision. Subsequent reads and
-mutations supply the expected revision so an artifact cannot silently be
-associated with a different ELF. The v3 native interface has these operations:
+mutations supply the expected revision, so an artifact cannot be associated
+with a different ELF without detection. The v3 native interface has the
+following operations:
 
 | Operation | Contract |
 | --- | --- |
@@ -43,14 +44,15 @@ The Python SDK checks returned revision, content digest, media type, and JSON
 schema version before exposing a native artifact. Its
 `get_program_artifact(...)` method requires a selector for function-scoped
 stages and rejects one for program-scoped stages. The remote CLI currently
-provides the established v1/v2 operations; use the SDK or v3 gRPC contract
-for these native methods. See the [SDK reference](../../../sdk/python/README.md) and
+provides the established v1 and v2 operations. Use the Python SDK or the v3
+gRPC contract for these native methods. See the
+[Python SDK reference](../../../sdk/python/README.md) and the
 [v3 schema](../../../crates/hydir-api/proto/hydir_v3.proto).
 
 ## Authorization and transport
 
 Projects use ordered `viewer`, `analyst`, `operator`, and `admin` roles. Existing
-owners migrate to `admin`; new projects create their owner ACL atomically.
+owners migrate to `admin`. New projects create their owner ACL atomically.
 Administrative access changes are offline database-owner operations and append
 an audit event:
 
@@ -62,7 +64,7 @@ cargo run --locked --bin hydird -- access revoke /path/to/hydird.sqlite <project
 ```
 
 Roles are checked per operation. Analysts can start v3 analysis, retrieve v3
-artifacts, and append analyst facts; operators can mutate binaries, and admins
+artifacts, and append analyst facts. Operators can mutate binaries. Admins
 can manage project access. The project owner cannot be downgraded or removed.
 
 Plaintext service mode is restricted to loopback. The additive `serve-tls`
@@ -78,7 +80,7 @@ export HYDIR_ENDPOINT=https://hydir.example:50051
 `serve-oidc` replaces static-token authentication with a pinned RS256 JWKS while
 retaining mandatory TLS. Tokens must carry a matching issuer and audience plus
 valid `exp`, optional `nbf`, and non-empty `sub` claims. The JWKS path is
-absolute and bounded; unknown keys or algorithms fail closed:
+absolute and bounded. Unknown keys or algorithms fail closed:
 
 ```bash
 cargo run --locked --bin hydird -- serve-oidc \
@@ -96,11 +98,11 @@ for ACL administration with `hydird identity list-oidc <database.sqlite>`.
 ## Content storage
 
 The additive content-storage migration keeps existing inline SQLite objects
-readable and allows new binary/artifact payloads to be written to a verified,
-content-addressed filesystem store. Metadata remains revisioned in SQLite;
-each read rechecks both the recorded size and SHA-256 digest. The object root
-must be an absolute real directory and must not be group/world writable on
-Unix:
+readable and allows new binary and artifact payloads to be written to a
+verified, content-addressed filesystem store. Metadata remains revisioned in
+SQLite. Each read rechecks both the recorded size and SHA-256 digest. The
+object root must be an absolute real directory and must not be group-writable
+or world-writable on Unix:
 
 ```bash
 cargo run --locked --bin hydird -- serve-oidc-cas \
@@ -111,15 +113,16 @@ cargo run --locked --bin hydird -- serve-oidc-cas \
 ```
 
 Filesystem objects are written through same-directory temporary files and an
-atomic rename. A failed database transaction can leave an unreferenced object,
-which is harmless in the immutable CAS and may be reclaimed by future storage
-maintenance tooling. Back up the SQLite database and object root together.
+atomic rename. A failed database transaction can leave an unreferenced object.
+Such an object is harmless in the immutable CAS and may be reclaimed by future
+storage maintenance tooling. Back up the SQLite database and object root
+together.
 
 `serve-oidc-s3` stores the same digest-derived immutable keys in AWS S3 or an
 S3-compatible HTTPS service. It uses the standard AWS credential provider
 chain, streams reads through a 64 MiB hard bound, and verifies SHA-256 after
-every read. Pass `-` for the AWS-managed endpoint and/or an empty object prefix;
-custom endpoints must be origin-only HTTPS URLs:
+every read. Pass `-` for the AWS-managed endpoint, for an empty object prefix,
+or for both. Custom endpoints must be origin-only HTTPS URLs:
 
 ```bash
 cargo run --locked --bin hydird -- serve-oidc-s3 \
@@ -134,9 +137,9 @@ never stores cloud credentials in the project database or command line.
 
 ## Deployment boundary
 
-The TLS/OIDC/SQLite/filesystem-CAS mode is a secure deployment foundation, not
-the completed production profile. Automatic discovery/key refresh, PostgreSQL,
-quotas, audit export, and Kubernetes packaging remain required before that
-profile is release-ready.
+The mode that combines TLS, OIDC, SQLite, and the filesystem CAS is a secure
+deployment foundation, not the completed production profile. Automatic
+discovery and key refresh, PostgreSQL, quotas, audit export, and Kubernetes
+packaging remain required before that profile is release-ready.
 
-Upload is never implicit: the last command is the transfer boundary. Use the project ID and revision returned by the preceding commands for subsequent `remote inspect`, `cfg`, `lift`, `decompile`, `artifact`, or `job-*` operations. Credential files must not be group- or world-readable.
+Upload is never implicit. The `remote upload` command is the transfer boundary. Use the project ID and revision returned by the preceding commands for subsequent `remote inspect`, `cfg`, `lift`, `decompile`, `artifact`, or `job-*` operations. Credential files must not be group-readable or world-readable.

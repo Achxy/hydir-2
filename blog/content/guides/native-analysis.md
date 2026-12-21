@@ -49,7 +49,7 @@ and relocatable ELF objects. It inventories static and GNU-versioned dynamic
 symbols; program headers; PLT, GOT, TLS, and unwind ranges; init/fini pointer
 arrays; and relocations. Bounded `.eh_frame` CIE/FDE decoding contributes
 function entry and extent evidence. Resolved init/fini pointers add probable
-entries; unresolved pointers remain recorded. For relocatable objects,
+entries. Unresolved pointers remain recorded. For relocatable objects,
 section-relative identity and relocation-resolved control targets are retained.
 Defined Itanium RTTI, type-info, vtable, construction-vtable, and VTT symbols
 are recorded as bounded metadata ranges rather than promoted to recovered
@@ -63,13 +63,13 @@ when relocation order supports the match. Candidate branch targets and
 possible terminal-branch tail calls stay separate from confirmed call facts.
 Recursive block recovery stops at known entries or its size bound. Absolute
 pointer tables and relocation-backed relative tables can add indirect CFG
-targets; recovery iterates when a newly reached block exposes another table.
+targets. Recovery iterates when a newly reached block exposes another table.
 An unresolved switch default or indirect destination remains visible.
 
 The implementation bounds ELF input to 64 MiB, an extracted function to
 64 KiB, and a function decode to 16,384 instructions. Discovery retains at
 most 16,384 candidate entries. Explicit `discover` enriches block membership
-for at most 256 candidates under an 8 MiB decode budget; interactive selection
+for at most 256 candidates under an 8 MiB decode budget. Interactive selection
 can decode a chosen candidate lazily. Exceeding a bound produces a diagnostic
 or explicit refusal rather than silently treating omitted bytes as analyzed.
 
@@ -87,8 +87,8 @@ or explicit refusal rather than silently treating omitted bytes as analyzed.
 For an unsupported instruction, the decoder retains its bytes, address,
 known architectural read/write footprint, and a diagnostic. The unknown
 behavior is carried through subsequent IRs and emitted as a visible helper
-call in low-level C. This allows a compilable diagnostic view without
-claiming that the function's behavior was recovered exactly.
+call in low-level C. The result is a compilable diagnostic view that does not
+claim that the function's behavior was recovered exactly.
 
 ## ABI recovery and C generation
 
@@ -99,25 +99,26 @@ Audited version-aware libc, POSIX, pthread, and loader prototypes can supply
 fixed argument/result locations, variadic markers, and `noreturn` facts for
 external calls. Unknown indirect targets, aliases, and call effects remain
 conservative. Entry-RSP stack normalization handles common frame-pointer and
-frame-pointer-omitted prologues; accesses stay raw where a join or dynamic
+frame-pointer-omitted prologues. Accesses stay raw where a join or dynamic
 stack change prevents a proof.
 
 Low-level C11 uses explicit machine state, memory helpers, labels, and
 opaque-effect helpers. The structured view handles straight-line code,
 nested acyclic `if`/`else`, guarded jump-table `switch`, and proven pre-tested
 or post-tested single-loop shapes. Other reducible or irreducible control flow
-keeps explicit labels and gotos. A structured view is optional; if unavailable,
-`--view structured` reports that condition while `--view low` and `--view unit`
-remain available. C compilation establishes syntax and type consistency for
-the helper contract; it does not establish behavioral equivalence.
+keeps explicit labels and gotos. A structured view is optional. If it is
+unavailable, `--view structured` reports that condition while `--view low` and
+`--view unit` remain available. C compilation establishes syntax and type
+consistency for the helper contract. It does not establish behavioral equivalence.
 
 [![HydIR low-level C view showing generated helpers and the function's fidelity and rewrite-readiness claims](../../../assets/screenshots/hydir-low-level-c.png)](../../../assets/screenshots/hydir-low-level-c.png)
 
 *The Low-level C view displays generated helper contracts alongside the artifact's fidelity and rewrite-readiness claims. The displayed C is an inspectable analysis output, not a verified replacement for the input function.*
 
-## Native CLI and evidence
+## Command-line interface and fixture evidence
 
-The local CLI exposes the intermediate stages and reports directly:
+The local command-line interface (CLI) provides direct access to the
+intermediate stages and reports:
 
 ```bash
 cargo run --locked --bin hydirctl -- lift program.elf --function symbol --ir machine
@@ -144,6 +145,6 @@ strict-compiled to objects. This is fixture evidence, not a broad-corpus or
 differential-correctness result. On Linux x86-64,
 `bash scripts/demo-native-decompiler.sh` checks discovery, deterministic batch
 emission, and strict C compilation. Dedicated native-pipeline and IR JSON
-fuzz targets check crashes and refusals; a manual/weekly real-ELF stress
-workflow exercises the stripped Go fixture. See the
+fuzz targets check crashes and refusals. A manual/weekly real-ELF stress
+workflow exercises the stripped Go fixture. The implementation record lists the
 remaining gates.

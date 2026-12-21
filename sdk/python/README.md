@@ -1,7 +1,7 @@
 # HydIR Python SDK (compatible v1/v2 plus additive v3)
 
 For local Ghidra-backed lifting, `LocalGhidra` calls the same `hydirctl`
-worker as the desktop app. It needs no service credentials:
+worker as the desktop workbench. It requires no service credentials:
 
 ```python
 from hydir_sdk import LocalGhidra
@@ -48,7 +48,7 @@ For explicit stack or heap ranges, supply a small declaration file:
 `LocalGhidra.llvm_cfg(binary, snapshot, allocations="allocations.json")`
 emits LLVM v5. `trace_path(..., memory="allocated",
 allocations="allocations.json")` uses the same bounds in the Rust executor.
-Declaring a range does not initialize its bytes; put known input bytes in the
+Declaring a range does not initialize its bytes; supply known input bytes in the
 seed. An access outside the ELF mappings and declared ranges stops explicitly.
 The service exposes the same v5 artifact through
 `analyze_ghidra_binary(project_id, revision, "llvm-cfg-process-allocated",
@@ -118,7 +118,7 @@ preconditions; its local bitvector identities do not claim native equivalence. F
 `instruction_index` and `operation_index`, plus optional `input_index`. The SDK checks the
 artifact hash, media type, schema version, and project revision before
 returning JSON.
-`analyze_ghidra_binary(project_id, revision, "snapshot")` asks the service to
+`analyze_ghidra_binary(project_id, revision, "snapshot")` directs the service to
 run its managed Ghidra worker on the already uploaded ELF, returning the
 validated function index and selected function snapshot. Pass
 `selected_function_entry=0x...` for another Ghidra function, then request
@@ -175,13 +175,13 @@ sandbox.
 for trusted static ELFs. It requires `--trusted-fixture`, a JSON list of
 hex-encoded stdin cases, and a new report path. It compares stdout, stderr,
 and exit status under no-network, read-only, CPU/memory/process/time controls.
-This does not establish hostile-input isolation or general equivalence. A ready case list is
+This does not establish hostile-input isolation or general equivalence. A prepared case list is
 `../../tests/fixtures/whole_choice_cases.json`.
 
 On a Linux x86-64 server with the separately bundled Frida observer,
 `start_frida_observation(project_id, revision, input_spec, selected_elf_vaddr)`
 queues an explicit operator-only job for the uploaded ELF. Use
-`get_analysis_job` or `analysis_events` to follow it, then pass the completed
+`get_analysis_job` or `analysis_events` to monitor it, then pass the completed
 job's revision and artifact digest, the InputSpec binary digest, and the
 selected address to `get_frida_observation`. The SDK checks the artifact hash,
 revision, schema, binary, and address. DynamicTrace v2 records bounded path
@@ -223,7 +223,7 @@ claim validation.
 
 Generated `hydir*_pb2.py` and `hydir*_pb2_grpc.py` correspond to the v1, v2, and v3
 schemas in `crates/hydir-api/proto/`, produced with `grpcio-tools==1.84.0`.
-Regenerate after API changes with:
+After API changes, regenerate them with:
 
 ```sh
 python -m grpc_tools.protoc -I../../crates/hydir-api/proto \

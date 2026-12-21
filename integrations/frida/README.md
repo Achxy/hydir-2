@@ -3,9 +3,9 @@
 The Windows release packages a dedicated Linux worker for the existing x86-64
 ELF workflow. Frida 17.9.5 is statically linked into the worker; Bubblewrap and
 the Linux userland are in `workers/frida/rootfs.tar.gz`. Docker, Python, a Frida
-devkit and a separate Ubuntu installation are not required on the analyst's PC.
+devkit and a separate Ubuntu installation are not required on the analyst's computer.
 WSL2 is a Windows prerequisite, installed separately with administrator rights.
-This does not add native PE/.exe observation.
+The release does not add native PE/.exe observation.
 
 ## First use
 
@@ -34,10 +34,10 @@ organization. Worker setup is in the **Worker** menu; raw JSON export, clearing
 results, and the optional HydIR analysis console are in **Actions**.
 
 The current observer supports inputs supplied through argv and files. Nonempty
-stdin inputs are rejected, so use an argv/file-driven ELF for observation; the
+stdin inputs are rejected, so observation requires an argv/file-driven ELF; the
 interactive PRISM demo requires stdin and is not a Frida observation fixture.
 
-CLI equivalents:
+The CLI provides equivalent commands:
 
 ```powershell
 .\hydirctl.exe frida-worker status
@@ -51,15 +51,15 @@ CLI equivalents:
 `HYDIR_FRIDA_WORKER_BUNDLE` to the directory containing the two worker files.
 The GUI checks asynchronously and offers an explicit installation action.
 
-## Testing a source checkout
+## Source checkout testing
 
 A source checkout does not include the generated Linux rootfs. Installing WSL2
 alone does not install the Frida worker. After the **Frida observer gate** workflow
 succeeds for this source revision, download its `hydir-frida-wsl-rootfs` artifact
-and extract it so `manifest.json` and `rootfs.tar.gz` share a directory. Or build
+and extract it so `manifest.json` and `rootfs.tar.gz` share a directory. Alternatively, build
 that directory using the release instructions below.
 
-From the repository root in PowerShell:
+Run the following commands from the repository root in PowerShell:
 
 ```powershell
 cargo build --locked -p hydir-cli -p hydir-gui
@@ -70,7 +70,7 @@ $env:HYDIR_FRIDA_WORKER_BUNDLE = (Resolve-Path .\frida-worker).Path
 ```
 
 Launch the GUI from the same PowerShell session so it inherits the bundle path.
-If you have a local Ghidra installation, keep `HYDIR_GHIDRA_HOME` configured as
+When a local Ghidra installation is present, keep `HYDIR_GHIDRA_HOME` configured as
 before. The complete `hydir-windows-x86_64-frida` workflow artifact instead ships
 the Windows executables and worker together and needs no bundle-path override.
 
@@ -82,14 +82,14 @@ an unprivileged user. WSL automount and Windows executable interop are disabled
 for this distribution. Every target still runs inside the existing Bubblewrap
 user, PID, network, IPC and UTS namespaces with resource limits. A failed
 isolation probe disables observation. Trace, input, binary and optional Ghidra
-snapshot checks remain on the Windows side too.
+snapshot checks also remain on the Windows side.
 
 Each observation has a random job ID; cancellation addresses that job only.
 An independent Linux timeout bounds the job if the Windows client disappears.
 No operation terminates other WSL distributions. Installed worker state is
 retained on a failed readiness probe so it can be diagnosed.
 
-## Building the release
+## Release build
 
 On Linux x86-64, first build and verify the existing Frida release using
 `scripts/package-frida-linux.py`. Then, with Docker available:

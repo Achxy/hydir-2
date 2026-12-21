@@ -15,29 +15,31 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="White HydIR dragon logo on a blue background">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="/vendor/latex.css/style.css">
 <link rel="stylesheet" href="/styles.css">
 <script src="/assets/theme.js"></script>
 <title>Frida observation on Windows — HydIR</title>
 </head>
 <body>
 <a class="skip" href="#content">Skip to content</a>
-<header class="site-header"><a class="brand" href="/" aria-label="HydIR home"><img src="/assets/hydir-logo.jpg" width="112" height="112" alt="HydIR dragon logo"><span>HydIR</span></a><nav class="site-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/blogs">Articles</a><a href="/guides" aria-current="page">Docs</a><a href="/tools">Tools</a><a href="/features">Features</a></nav><button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false">Dark mode</button></header>
+<header class="site-header"><a class="brand" href="/" aria-label="HydIR home"><img src="/assets/hydir-logo.jpg" width="722" height="831" alt="HydIR dragon logo"><span class="brand-name">HydIR</span><span class="brand-tagline">Binary analysis framework</span></a><form class="site-search" role="search" hidden><label for="site-search-input">Search HydIR</label><input id="site-search-input" type="search" autocomplete="off" spellcheck="false" placeholder="Search HydIR"><button type="submit">Search</button><ul id="site-search-results" hidden></ul></form><div class="site-tools"><a href="https://github.com/Achxy/hydir-2">GitHub</a><button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false">Dark mode</button></div></header>
+<div class="site-body">
+<nav class="site-sidebar" aria-label="Site"><div class="portal"><p class="portal-title">Navigation</p><ul><li><a href="/">Main page</a></li><li><a href="/blogs">Articles</a></li><li><a href="/guides" aria-current="page">Documentation</a></li><li><a href="/tools">Tools</a></li><li><a href="/features">Features</a></li></ul></div><div class="portal"><p class="portal-title">Learn</p><ul><li><a href="/start">Getting started</a></li><li><a href="/architecture">Architecture</a></li></ul></div><div class="portal"><p class="portal-title">Contribute</p><ul><li><a href="https://github.com/Achxy/hydir-2">Source code</a></li><li><a href="https://github.com/Achxy/hydir-2/issues">Report an issue</a></li><li><a href="https://github.com/Achxy/hydir-2/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="/#maintainers">Maintainers</a></li></ul></div></nav>
 <main class="site-main prose" id="content">
-<p class="eyebrow"><a href="/guides">Docs</a> / Frida observation on Windows</p>
 <h1 id="frida-on-windows">Frida on Windows</h1>
-<p class="doc-source">Repository reference · <a href="https://github.com/Achxy/hydir-2/blob/main/integrations/frida/README.md">integrations/frida/README.md</a> · source digest <code>a3c839e2e7a3</code></p>
+<nav class="page-tabs" aria-label="Page"><ul><li class="is-selected" aria-current="page"><a href="/docs/frida">Page</a></li><li><a href="https://github.com/Achxy/hydir-2/issues">Discussion</a></li></ul></nav><p class="site-sub">HydIR project documentation</p>
+<p class="eyebrow"><a href="/guides">Documentation</a> / Frida observation on Windows</p>
+<p class="doc-source">Repository reference · <a href="https://github.com/Achxy/hydir-2/blob/main/integrations/frida/README.md">integrations/frida/README.md</a> · source digest <code>9abc4a06ce7a</code></p>
 <p>WSL2 worker installation, argv and file sessions, isolation checks, source builds, packaging, and execution verification.</p>
-<nav class="doc-toc" aria-label="On this page"><p><strong>On this page</strong></p><ul><li><a href="#what-one-observed-indirect-target-establishes">What one observed indirect target establishes</a></li><li><a href="#first-use">First use</a></li><li><a href="#testing-a-source-checkout">Testing a source checkout</a></li><li><a href="#execution-boundary">Execution boundary</a></li><li><a href="#building-the-release">Building the release</a></li><li><a href="#related-documentation">Related documentation</a></li></ul></nav>
-<section id="observed-target-explainer"><h2 id="what-one-observed-indirect-target-establishes">What one observed indirect target establishes<a class="heading-anchor" href="#what-one-observed-indirect-target-establishes" aria-label="Link to What one observed indirect target establishes">#</a></h2><p>Static analysis may identify a computed call while leaving its destination unknown. Frida can witness one target for the selected input. HydIR checks binary and input bindings and relevant bytes before treating that witness as a candidate.</p><figure class="technical-figure"><div class="technical-diagram sketch-diagram" tabindex="0" aria-label="Scrollable Observation-guided recovery"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 440" role="img" aria-labelledby="observation-title"><title id="observation-title">Observation-guided recovery</title><path d="M135 12 Q350 8 565 11 Q581 12 580 28 L579 67 Q579 84 564 82 Q350 79 135 83 Q118 82 121 66 L120 28 Q120 10 135 12 Z" class="diagram-box"/><text x="350" y="38" text-anchor="middle">Static computed edge</text><text x="350" y="63" text-anchor="middle" class="diagram-small">target remains unknown</text><path d="M350 82 v32 m-5 -8 l5 8 5 -8" class="diagram-line"/><path d="M135 122 Q350 118 565 121 Q581 122 580 138 L579 177 Q579 194 564 192 Q350 189 135 193 Q118 192 121 176 L120 138 Q120 120 135 122 Z" class="diagram-box"/><text x="350" y="148" text-anchor="middle">Frida witness for one input</text><text x="350" y="173" text-anchor="middle" class="diagram-small">observed target T</text><path d="M350 192 v32 m-5 -8 l5 8 5 -8" class="diagram-line"/><path d="M135 232 Q350 228 565 231 Q581 232 580 248 L579 287 Q579 304 564 302 Q350 299 135 303 Q118 302 121 286 L120 248 Q120 230 135 232 Z" class="diagram-box"/><text x="350" y="258" text-anchor="middle">Byte-verified candidate plan</text><text x="350" y="283" text-anchor="middle" class="diagram-small">T supplements the unknown edge</text><path d="M350 302 v32 m-5 -8 l5 8 5 -8" class="diagram-line"/><path d="M135 342 Q350 338 565 341 Q581 342 580 358 L579 397 Q579 414 564 412 Q350 409 135 413 Q118 412 121 396 L120 358 Q120 340 135 342 Z" class="diagram-box"/><text x="350" y="368" text-anchor="middle">Isolated reanalysis</text><text x="350" y="393" text-anchor="middle" class="diagram-small">original snapshot retained</text></svg></div><figcaption>This shows the evidence flow, not a proof that T is the only possible destination.</figcaption></figure>
-<h3>Observed, recovered, and complete</h3><ul><li><strong>Observed:</strong> an event occurred in the recorded run.</li><li><strong>Candidate:</strong> validated evidence can guide bounded static analysis.</li><li><strong>Complete:</strong> all possible targets are accounted for. One run does not establish this.</li></ul><p>A comparison may be inconclusive because the executor stops before the event, state is missing, or a path diverges. Inconclusive does not mean matched. Inspect the Session input, Events, source addresses, and stop reasons together.</p></section><p class="doc-source">Implementation references: <a href="https://github.com/Achxy/hydir-2/blob/main/sdk/python/hydir_sdk/ghidra.py">Observation and rediscovery SDK</a></p>
+<nav class="doc-toc" aria-label="Contents"><p><strong>Contents</strong></p><ol><li><a href="#scope-of-one-observed-indirect-target">Scope of one observed indirect target</a></li><li><a href="#first-use">First use</a></li><li><a href="#source-checkout-testing">Source checkout testing</a></li><li><a href="#execution-boundary">Execution boundary</a></li><li><a href="#release-build">Release build</a></li><li><a href="#related-documentation">Related documentation</a></li></ol></nav>
+<section id="observed-target-explainer"><h2 id="scope-of-one-observed-indirect-target">Scope of one observed indirect target<a class="heading-anchor" href="#scope-of-one-observed-indirect-target" aria-label="Link to Scope of one observed indirect target">#</a></h2><p>Static analysis may identify a computed call and leave its destination unknown. Frida can observe one target for the selected input. HydIR checks the binary binding, the input binding, and the relevant bytes before it treats that observation as a candidate.</p><figure class="technical-figure"><div class="technical-diagram sketch-diagram" tabindex="0" aria-label="Scrollable Observation-guided recovery"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 440" role="img" aria-labelledby="observation-title"><title id="observation-title">Observation-guided recovery</title><path d="M135 12 Q350 8 565 11 Q581 12 580 28 L579 67 Q579 84 564 82 Q350 79 135 83 Q118 82 121 66 L120 28 Q120 10 135 12 Z" class="diagram-box"/><text x="350" y="38" text-anchor="middle">Static computed edge</text><text x="350" y="63" text-anchor="middle" class="diagram-small">target remains unknown</text><path d="M350 82 v32 m-5 -8 l5 8 5 -8" class="diagram-line"/><path d="M135 122 Q350 118 565 121 Q581 122 580 138 L579 177 Q579 194 564 192 Q350 189 135 193 Q118 192 121 176 L120 138 Q120 120 135 122 Z" class="diagram-box"/><text x="350" y="148" text-anchor="middle">Frida observation for one input</text><text x="350" y="173" text-anchor="middle" class="diagram-small">observed target T</text><path d="M350 192 v32 m-5 -8 l5 8 5 -8" class="diagram-line"/><path d="M135 232 Q350 228 565 231 Q581 232 580 248 L579 287 Q579 304 564 302 Q350 299 135 303 Q118 302 121 286 L120 248 Q120 230 135 232 Z" class="diagram-box"/><text x="350" y="258" text-anchor="middle">Byte-verified candidate plan</text><text x="350" y="283" text-anchor="middle" class="diagram-small">T supplements the unknown edge</text><path d="M350 302 v32 m-5 -8 l5 8 5 -8" class="diagram-line"/><path d="M135 342 Q350 338 565 341 Q581 342 580 358 L579 397 Q579 414 564 412 Q350 409 135 413 Q118 412 121 396 L120 358 Q120 340 135 342 Z" class="diagram-box"/><text x="350" y="368" text-anchor="middle">Isolated reanalysis</text><text x="350" y="393" text-anchor="middle" class="diagram-small">original snapshot retained</text></svg></div><figcaption>The diagram shows the evidence flow. It does not prove that T is the only possible destination.</figcaption></figure>
+<h3>Observed, candidate, and complete evidence</h3><ul><li><strong>Observed:</strong> an event occurred in the recorded run.</li><li><strong>Candidate:</strong> validated evidence can guide bounded static analysis.</li><li><strong>Complete:</strong> all possible targets are accounted for. One run does not establish this.</li></ul><p>A comparison may be inconclusive because the executor stops before the event, state is missing, or a path diverges. An inconclusive comparison is not a match. Inspect the Session input, Events, source addresses, and stop reasons together.</p></section><p class="doc-source">Implementation references: <a href="https://github.com/Achxy/hydir-2/blob/main/sdk/python/hydir_sdk/ghidra.py">Observation and rediscovery SDK</a></p>
 
 <p>The Windows release packages a dedicated Linux worker for the existing x86-64
 ELF workflow. Frida 17.9.5 is statically linked into the worker; Bubblewrap and
 the Linux userland are in <code>workers/frida/rootfs.tar.gz</code>. Docker, Python, a Frida
-devkit and a separate Ubuntu installation are not required on the analyst's PC.
+devkit and a separate Ubuntu installation are not required on the analyst's computer.
 WSL2 is a Windows prerequisite, installed separately with administrator rights.
-This does not add native PE/.exe observation.</p>
+The release does not add native PE/.exe observation.</p>
 <h2 id="first-use">First use<a class="heading-anchor" href="#first-use" aria-label="Link to First use">#</a></h2>
 <ol>
 <li>If WSL2 is absent, run <code>wsl --install --no-distribution</code> in Administrator
@@ -64,9 +66,9 @@ These views use the same recording and do not require a second Frida run.</li>
 organization. Worker setup is in the <strong>Worker</strong> menu; raw JSON export, clearing
 results, and the optional HydIR analysis console are in <strong>Actions</strong>.</p>
 <p>The current observer supports inputs supplied through argv and files. Nonempty
-stdin inputs are rejected, so use an argv/file-driven ELF for observation; the
+stdin inputs are rejected, so observation requires an argv/file-driven ELF; the
 interactive PRISM demo requires stdin and is not a Frida observation fixture.</p>
-<p>CLI equivalents:</p>
+<p>The CLI provides equivalent commands:</p>
 <pre><code class="language-powershell">.\hydirctl.exe frida-worker status
 .\hydirctl.exe frida-worker install
 .\hydirctl.exe replay init .\demo.elf --output .\input.json
@@ -76,13 +78,13 @@ interactive PRISM demo requires stdin and is not a Frida observation fixture.</p
 <p><code>hydirctl doctor</code> reports the same Frida readiness. Development builds can set
 <code>HYDIR_FRIDA_WORKER_BUNDLE</code> to the directory containing the two worker files.
 The GUI checks asynchronously and offers an explicit installation action.</p>
-<h2 id="testing-a-source-checkout">Testing a source checkout<a class="heading-anchor" href="#testing-a-source-checkout" aria-label="Link to Testing a source checkout">#</a></h2>
+<h2 id="source-checkout-testing">Source checkout testing<a class="heading-anchor" href="#source-checkout-testing" aria-label="Link to Source checkout testing">#</a></h2>
 <p>A source checkout does not include the generated Linux rootfs. Installing WSL2
 alone does not install the Frida worker. After the <strong>Frida observer gate</strong> workflow
 succeeds for this source revision, download its <code>hydir-frida-wsl-rootfs</code> artifact
-and extract it so <code>manifest.json</code> and <code>rootfs.tar.gz</code> share a directory. Or build
+and extract it so <code>manifest.json</code> and <code>rootfs.tar.gz</code> share a directory. Alternatively, build
 that directory using the release instructions below.</p>
-<p>From the repository root in PowerShell:</p>
+<p>Run the following commands from the repository root in PowerShell:</p>
 <pre><code class="language-powershell">cargo build --locked -p hydir-cli -p hydir-gui
 $env:HYDIR_FRIDA_WORKER_BUNDLE = (Resolve-Path .\frida-worker).Path
 .\target\debug\hydirctl.exe frida-worker install
@@ -90,7 +92,7 @@ $env:HYDIR_FRIDA_WORKER_BUNDLE = (Resolve-Path .\frida-worker).Path
 .\target\debug\hydir.exe --open-local .\demo\hydir-prism.elf
 </code></pre>
 <p>Launch the GUI from the same PowerShell session so it inherits the bundle path.
-If you have a local Ghidra installation, keep <code>HYDIR_GHIDRA_HOME</code> configured as
+When a local Ghidra installation is present, keep <code>HYDIR_GHIDRA_HOME</code> configured as
 before. The complete <code>hydir-windows-x86_64-frida</code> workflow artifact instead ships
 the Windows executables and worker together and needs no bundle-path override.</p>
 <h2 id="execution-boundary">Execution boundary<a class="heading-anchor" href="#execution-boundary" aria-label="Link to Execution boundary">#</a></h2>
@@ -100,12 +102,12 @@ an unprivileged user. WSL automount and Windows executable interop are disabled
 for this distribution. Every target still runs inside the existing Bubblewrap
 user, PID, network, IPC and UTS namespaces with resource limits. A failed
 isolation probe disables observation. Trace, input, binary and optional Ghidra
-snapshot checks remain on the Windows side too.</p>
+snapshot checks also remain on the Windows side.</p>
 <p>Each observation has a random job ID; cancellation addresses that job only.
 An independent Linux timeout bounds the job if the Windows client disappears.
 No operation terminates other WSL distributions. Installed worker state is
 retained on a failed readiness probe so it can be diagnosed.</p>
-<h2 id="building-the-release">Building the release<a class="heading-anchor" href="#building-the-release" aria-label="Link to Building the release">#</a></h2>
+<h2 id="release-build">Release build<a class="heading-anchor" href="#release-build" aria-label="Link to Release build">#</a></h2>
 <p>On Linux x86-64, first build and verify the existing Frida release using
 <code>scripts/package-frida-linux.py</code>. Then, with Docker available:</p>
 <pre><code class="language-sh">python3 scripts/package-frida-windows.py build-rootfs \
@@ -131,6 +133,7 @@ real ELF observation through the installed worker.</p>
 <h2 id="related-documentation">Related documentation<a class="heading-anchor" href="#related-documentation" aria-label="Link to Related documentation">#</a></h2>
 <ul><li><a href="/docs/ghidra">Ghidra snapshots and execution</a></li><li><a href="/docs/python-sdk">Python SDK and artifact APIs</a></li><li><a href="/docs/first-run">First run and the PRISM showcase</a></li><li><a href="/docs/investigation">Replay and captured-state investigation</a></li></ul>
 </main>
-<footer class="site-footer"><p><a href="/">HydIR</a> · <a href="https://github.com/Achxy/hydir-2">GitHub</a> · <a href="/#maintainers">Maintainers</a> · <a href="https://github.com/Achxy/hydir-2/blob/main/integrations/frida/README.md">Edit this page</a> · <a href="https://github.com/Achxy/hydir-2/blob/main/LICENSE">AGPL-3.0-only</a></p></footer>
+</div>
+<footer class="site-footer"><div class="footer-copy"><p>HydIR is open-source software licensed under the <a href="https://github.com/Achxy/hydir-2/blob/main/LICENSE">GNU Affero General Public License v3.0</a>. See the repository for license notices and contribution guidelines.</p><ul><li><a href="https://github.com/Achxy/hydir-2">Source code</a></li><li><a href="https://github.com/Achxy/hydir-2/issues">Report an issue</a></li><li><a href="https://github.com/Achxy/hydir-2/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="/#maintainers">Maintainers</a></li></ul></div><a class="footer-brand" href="/" aria-label="HydIR home"><img src="/assets/hydir-logo.jpg" width="722" height="831" alt="HydIR dragon logo"></a></footer>
 </body>
 </html>

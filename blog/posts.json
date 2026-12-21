@@ -25,8 +25,8 @@
     "category": "Binary lifting",
     "title": "Ghidra P-code, Explained",
     "subtitle": "Varnodes, State, and the Decompiler",
-    "description": "An illustrated guide to Ghidra P-code with a register-byte map, an operation stepper, a memory-load experiment, an SSA diagram, and runnable examples.",
-    "lead": "Follow one x86 instruction through nine P-code operations. Change the inputs, step through its effects, and see what each varnode names.",
+    "description": "A reference guide to Ghidra P-code: varnodes, address spaces, operand widths, memory access, control flow, and raw and high P-code, with verified Ghidra 12.2 listings.",
+    "lead": "This article explains Ghidra P-code: varnodes, address spaces, operand widths, memory access, control flow, and the distinction between raw P-code and high P-code. It traces one x86-64 TEST instruction through its nine raw operations and includes verbatim Ghidra 12.2 listings.",
     "source_label": "Download the Markdown source",
     "date": "2026-09-30"
   }

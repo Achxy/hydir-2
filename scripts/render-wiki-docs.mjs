@@ -3,9 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import MarkdownIt from 'markdown-it';
-import { wikiNavigation } from './wiki-navigation.mjs';
 import { explainers } from './wiki-explainers.mjs';
-import { homeDiagram } from './wiki-home-diagram.mjs';
 import { polishWikiPage } from './wiki-page-layout.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
@@ -96,7 +94,6 @@ for (const doc of docs) {
     if (!content.includes(prefix)) throw new Error('Missing topic boundary: ' + doc.slug + ': ' + prefix);
     content = content.replace(prefix, '\n\n## ' + heading + '\n\n' + prefix);
   }
-  if (doc.slug === 'first-run') content = content.replace('The PRISM presenter guide gives a short GUI route,\ncommands, and the expected evidence.', 'The [on-site quick start](/start) provides a GUI route, commands, and result interpretation.');
   if (doc.slug === 'native-analysis') content = content.replace(/```mermaid[\s\S]*?```/g, '');
   const env = { source: doc.source };
   let rendered = md.render(content, env);
@@ -107,7 +104,7 @@ for (const doc of docs) {
   const explainerHeading = explainer.match(/<section id="([^"]+)"><h2>([^<]+)<\/h2>/);
   if (explainerHeading) env.headings.unshift({ id: explainerHeading[1], title: explainerHeading[2] });
   const digest = createHash('sha256').update(original).digest('hex').slice(0, 12);
-  const toc = env.headings.length ? '<nav class="doc-toc" aria-label="On this page"><p><strong>On this page</strong></p><ul>' + env.headings.map(h => `<li><a href="#${h.id}">${escape(h.title)}</a></li>`).join('') + '</ul></nav>' : '';
+  const toc = env.headings.length ? '<nav class="doc-toc" aria-label="Contents"><p><strong>Contents</strong></p><ol>' + env.headings.map(h => `<li><a href="#${h.id}">${escape(h.title)}</a></li>`).join('') + '</ol></nav>' : '';
   let html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -115,17 +112,14 @@ for (const doc of docs) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="${escape(doc.description)}">
 <link rel="canonical" href="https://hydir.wiki/docs/${doc.slug}">
-<link rel="stylesheet" href="/vendor/latex.css/style.css">
 <link rel="stylesheet" href="/styles.css">
 <script src="/assets/theme.js"></script>
 <title>${escape(doc.title)} — HydIR</title>
 </head>
 <body>
-<a class="skip" href="#content">Skip to content</a>
-${wikiNavigation('/guides')}
 <main class="site-main prose" id="content">
-<p class="eyebrow"><a href="/guides">Docs</a> / ${escape(doc.title)}</p>
 ${heading}
+<p class="eyebrow"><a href="/guides">Documentation</a> / ${escape(doc.title)}</p>
 <p class="doc-source">Repository reference · <a href="${sourceUrl(doc.source)}">${escape(doc.source)}</a> · source digest <code>${digest}</code></p>
 <p>${escape(doc.description)}</p>
 ${toc}
@@ -135,7 +129,6 @@ ${rendered}
 <h2>Related documentation</h2>
 <ul>${docs.filter(other => relatedGuides[doc.slug].includes(other.slug)).map(other => `<li><a href="/docs/${other.slug}">${escape(other.title)}</a></li>`).join('')}</ul>
 </main>
-<footer class="site-footer"><p><a href="https://github.com/Achxy/hydir-2">GitHub</a> · <a href="/#maintainers">Maintainers</a> · <a href="/guides">Documentation index</a> · <a href="/research">Evidence and release gates</a> · <a href="${sourceUrl(doc.source)}">Edit the source on GitHub</a></p></footer>
 </body>
 </html>
 `;
@@ -150,29 +143,29 @@ ${rendered}
 }
 console.log(`${checking ? 'Checked' : 'Rendered'} ${docs.length} repository-backed technical references.`);
 
-const homePath = path.join(site, 'index.html');
-const home = fs.readFileSync(homePath, 'utf8');
-const updatedHome = home.replace(/<section id="how-hydir-works">[\s\S]*?<\/section>/, polishWikiPage(homeDiagram, {toc:false}));
-if (!home.includes('id="how-hydir-works"')) throw new Error('Homepage diagram section is missing');
-if (checking && updatedHome !== home) throw new Error('Stale homepage diagram');
-if (!checking) fs.writeFileSync(homePath, updatedHome);
-
-// Architecture and homepage share the same dependency map and controls.
-const architecturePath = path.join(site, 'architecture.html');
-const architecture = fs.readFileSync(architecturePath, 'utf8');
-const architectureDiagram = homeDiagram
-  .replace('id="how-hydir-works"', 'id="architecture-workflow"')
-  .replace('<h2>How HydIR works</h2>', '<h2>The whole project on one map</h2>')
-  .replace('href="/architecture">Explore the full architecture', 'href="/guides">Explore the workflow guides');
-const updatedArchitecture = architecture.replace(/<section id="architecture-workflow">[\s\S]*?<\/section>/, polishWikiPage(architectureDiagram, {toc:false}));
-if (!architecture.includes('id="architecture-workflow"')) throw new Error('Architecture diagram section is missing');
-if (checking && updatedArchitecture !== architecture) throw new Error('Stale architecture diagram');
-if (!checking) fs.writeFileSync(architecturePath, updatedArchitecture);
-
-for (const name of ['index','start','guides','architecture','features','tools','blogs']) {
+const authored = ['index','start','guides','architecture','features','tools','blogs'];
+for (const name of authored) {
   const file = path.join(site, name + '.html');
   const current = fs.readFileSync(file, 'utf8');
   const polished = polishWikiPage(current, { toc: !['index','blogs'].includes(name), source: 'blog/' + name + '.html' });
   if (checking && polished !== current) throw new Error('Stale page layout: ' + name);
   if (!checking) fs.writeFileSync(file, polished);
 }
+
+// The header search box reads this index: every canonical page, its title, and its section headings.
+const plain = html => html.replace(/<[^>]+>/g, '').replace(/&(amp|lt|gt|quot);/g, (_, name) => ({ amp: '&', lt: '<', gt: '>', quot: '"' })[name]).trim();
+const posts = JSON.parse(fs.readFileSync(path.join(site, 'posts.json'), 'utf8'));
+const pages = [...authored.map(name => name + '.html'), ...posts.map(post => `articles/${post.slug}.html`), ...docs.map(doc => `docs/${doc.slug}.html`)];
+const searchIndex = '[\n' + pages.map(page => {
+  const html = fs.readFileSync(path.join(site, page), 'utf8');
+  const sections = [...html.matchAll(/<h2[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<a class="heading-anchor"/g)].map(match => [match[1], plain(match[2])]);
+  return JSON.stringify({
+    url: new URL(/<link rel="canonical" href="([^"]+)">/.exec(html)[1]).pathname,
+    title: plain(/<title>([^<]+) — HydIR<\/title>/.exec(html)[1]),
+    text: plain(/<meta name="description" content="([^"]+)">/.exec(html)[1]),
+    sections: [['', plain(/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(html)[1])], ...sections]
+  });
+}).join(',\n') + '\n]\n';
+const searchPath = path.join(site, 'search.json');
+if (checking && (!fs.existsSync(searchPath) || fs.readFileSync(searchPath, 'utf8') !== searchIndex)) throw new Error('Stale search index');
+if (!checking) fs.writeFileSync(searchPath, searchIndex);

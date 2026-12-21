@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import MarkdownIt from 'markdown-it';
-import { wikiNavigation } from './wiki-navigation.mjs';
 
 const site = fileURLToPath(new URL('../blog/', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -105,18 +104,12 @@ function head(post, redirect = false) {
     '  <meta name="description" content="' + escape(post.description) + '">\n' +
     '  <link rel="canonical" href="https://hydir.wiki' + route + '">\n' +
     (redirect ? '  <meta http-equiv="refresh" content="0;url=' + route + '">\n' : '') +
-    '  <link rel="stylesheet" href="/vendor/latex.css/style.css">\n' +
     '  <link rel="stylesheet" href="/vendor/katex/katex.min.css">\n' +
     '  <link rel="stylesheet" href="/styles.css">\n' +
     '  <script src="/assets/theme.js"></script>\n' +
     '  <link rel="stylesheet" href="/assets/theory.css?v=' + theoryCssVersion + '">\n' +
     '  <title>' + escape(post.title + ': ' + post.subtitle) + ' — HydIR</title>\n</head>\n';
 }
-
-const nav = '  <a class="skip" href="#article">Skip to article</a>\n' +
-  wikiNavigation('/blogs') + '\n';
-const footer = '  <footer class="site-footer"><p><a href="/">HydIR</a> · ' +
-  '<a href="https://github.com/Achxy/hydir-2">GitHub</a> · <a href="/#maintainers">Maintainers</a> · <a href="/start">Start locally</a></p></footer>\n';
 
 function output(name, html) {
   const target = path.join(site, name);
@@ -134,22 +127,22 @@ for (const post of posts) {
   const source = fs.readFileSync(path.join(site, 'content', post.slug + '.md'), 'utf8');
   const env = { equations: 0, inlineMath: 0, tables: 0 };
   const content = parser().render(source, env);
-  const html = head(post) + '<body>\n' + nav +
+  const html = head(post) + '<body>\n' +
     '  <main class="site-main prose" id="article">\n    <article>\n' +
-    '      <p class="eyebrow"><a href="/blogs">Blogs</a> / ' + escape(post.category) + '</p>\n' +
     '      <h1>' + escape(post.title + ': ' + post.subtitle) + '</h1>\n' +
+    '      <p class="eyebrow"><a href="/blogs">Articles</a> / ' + escape(post.category) + '</p>\n' +
     '      <p class="article-meta"><time datetime="' + post.date + '">' + post.date + '</time><span>' + escape(post.category) + '</span><span>About ' + Math.ceil(source.replace(/<[^>]+>/g, '').split(/\s+/).length / 220) + ' minutes to read</span></p>\n' +
     '      <p class="lead">' + escape(post.lead) + '</p>\n' + content +
     '<p class="small muted"><a href="/content/' + post.slug + '.md">' +
       escape(post.source_label || 'Download the Markdown and LaTeX source') + '</a></p>\n' +
-    '    </article>\n  </main>\n' + footer +
+    '    </article>\n  </main>\n' +
     '  <script type="module" src="/assets/theory.js?v=' + theoryJsVersion + '"></script>\n</body>\n</html>\n';
   output('articles/' + post.slug + '.html', polishWikiPage(html, {source: 'blog/content/' + post.slug + '.md'}));
   // Preserve draft preview bookmarks while keeping one canonical article URL.
-  output(post.slug + '.html', polishWikiPage(head(post, true) + '<body>\n' + nav +
+  output(post.slug + '.html', polishWikiPage(head(post, true) + '<body>\n' +
     '  <main class="site-main prose" id="article"><h1>' + escape(post.title) + '</h1>' +
     '<p>This article is now in <a href="/articles/' + post.slug + '">the HydIR blog</a>.</p></main>\n' +
-    footer + '</body>\n</html>\n', {toc:false, source:'blog/content/' + post.slug + '.md'}));
+    '</body>\n</html>\n', {toc:false, source:'blog/content/' + post.slug + '.md'}));
   console.log(post.slug + ': ' + env.equations + ' display equations, ' + env.inlineMath + ' inline expressions');
 }
 console.log((checking ? 'Checked ' : 'Rendered ') + posts.length +

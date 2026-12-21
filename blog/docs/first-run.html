@@ -15,34 +15,37 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="White HydIR dragon logo on a blue background">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="/vendor/latex.css/style.css">
 <link rel="stylesheet" href="/styles.css">
 <script src="/assets/theme.js"></script>
 <title>First run and the PRISM showcase — HydIR</title>
 </head>
 <body>
 <a class="skip" href="#content">Skip to content</a>
-<header class="site-header"><a class="brand" href="/" aria-label="HydIR home"><img src="/assets/hydir-logo.jpg" width="112" height="112" alt="HydIR dragon logo"><span>HydIR</span></a><nav class="site-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/blogs">Articles</a><a href="/guides" aria-current="page">Docs</a><a href="/tools">Tools</a><a href="/features">Features</a></nav><button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false">Dark mode</button></header>
+<header class="site-header"><a class="brand" href="/" aria-label="HydIR home"><img src="/assets/hydir-logo.jpg" width="722" height="831" alt="HydIR dragon logo"><span class="brand-name">HydIR</span><span class="brand-tagline">Binary analysis framework</span></a><form class="site-search" role="search" hidden><label for="site-search-input">Search HydIR</label><input id="site-search-input" type="search" autocomplete="off" spellcheck="false" placeholder="Search HydIR"><button type="submit">Search</button><ul id="site-search-results" hidden></ul></form><div class="site-tools"><a href="https://github.com/Achxy/hydir-2">GitHub</a><button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false">Dark mode</button></div></header>
+<div class="site-body">
+<nav class="site-sidebar" aria-label="Site"><div class="portal"><p class="portal-title">Navigation</p><ul><li><a href="/">Main page</a></li><li><a href="/blogs">Articles</a></li><li><a href="/guides" aria-current="page">Documentation</a></li><li><a href="/tools">Tools</a></li><li><a href="/features">Features</a></li></ul></div><div class="portal"><p class="portal-title">Learn</p><ul><li><a href="/start">Getting started</a></li><li><a href="/architecture">Architecture</a></li></ul></div><div class="portal"><p class="portal-title">Contribute</p><ul><li><a href="https://github.com/Achxy/hydir-2">Source code</a></li><li><a href="https://github.com/Achxy/hydir-2/issues">Report an issue</a></li><li><a href="https://github.com/Achxy/hydir-2/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="/#maintainers">Maintainers</a></li></ul></div></nav>
 <main class="site-main prose" id="content">
-<p class="eyebrow"><a href="/guides">Docs</a> / First run and the PRISM showcase</p>
-<h1 id="quick-start">Quick start</h1>
-<p class="doc-source">Repository reference · <a href="https://github.com/Achxy/hydir-2/blob/main/blog/content/guides/first-run.md">blog/content/guides/first-run.md</a> · source digest <code>6bdb9febab2b</code></p>
+<h1 id="first-run">First run</h1>
+<nav class="page-tabs" aria-label="Page"><ul><li class="is-selected" aria-current="page"><a href="/docs/first-run">Page</a></li><li><a href="https://github.com/Achxy/hydir-2/issues">Discussion</a></li></ul></nav><p class="site-sub">HydIR project documentation</p>
+<p class="eyebrow"><a href="/guides">Documentation</a> / First run and the PRISM showcase</p>
+<p class="doc-source">Repository reference · <a href="https://github.com/Achxy/hydir-2/blob/main/blog/content/guides/first-run.md">blog/content/guides/first-run.md</a> · source digest <code>80833bc49e59</code></p>
 <p>Desktop and CLI first run, automatic Ghidra analysis, call traces, stripped inputs, LLVM variants, and PRISM functions.</p>
-<nav class="doc-toc" aria-label="On this page"><p><strong>On this page</strong></p><ul><li><a href="#from-setup-to-an-inspectable-artifact">From setup to an inspectable artifact</a></li><li><a href="#showcase-elf">Showcase ELF</a></li><li><a href="#related-documentation">Related documentation</a></li></ul></nav>
-<section id="first-run-flow"><h2 id="from-setup-to-an-inspectable-artifact">From setup to an inspectable artifact<a class="heading-anchor" href="#from-setup-to-an-inspectable-artifact" aria-label="Link to From setup to an inspectable artifact">#</a></h2><figure class="technical-figure"><div class="technical-diagram sketch-diagram" tabindex="0" aria-label="Scrollable From setup to an inspectable artifact"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 524" role="img" aria-labelledby="first-run-flow-title"><title id="first-run-flow-title">From setup to an inspectable artifact</title><path d="M456 106 C450 134 456 124 456 144 m-6 -9 l6 9 5 -10" class="diagram-line"/><text x="93" y="53" class="sketch-number">1</text><path d="M125 26 Q440 22 755 25 Q771 26 770 42 L769 91 Q769 108 754 106 Q440 103 125 107 Q108 106 111 90 L110 42 Q110 24 125 26 Z" class="diagram-box diagram-region-0"/><text x="130" y="56">hydirctl doctor</text><text x="130" y="84" class="diagram-small">Check the tools required by your chosen workflow</text><path d="M456 226 C450 254 456 244 456 264 m-6 -9 l6 9 5 -10" class="diagram-line"/><text x="93" y="173" class="sketch-number">2</text><path d="M125 146 Q440 142 755 145 Q771 146 770 162 L769 211 Q769 228 754 226 Q440 223 125 227 Q108 226 111 210 L110 162 Q110 144 125 146 Z" class="diagram-box diagram-region-1"/><text x="130" y="176">Open PRISM / select a function</text><text x="130" y="204" class="diagram-small">GUI or CLI starts managed Ghidra analysis</text><path d="M456 346 C450 374 456 364 456 384 m-6 -9 l6 9 5 -10" class="diagram-line"/><text x="93" y="293" class="sketch-number">3</text><path d="M125 266 Q440 262 755 265 Q771 266 770 282 L769 331 Q769 348 754 346 Q440 343 125 347 Q108 346 111 330 L110 282 Q110 264 125 266 Z" class="diagram-box diagram-region-2"/><text x="130" y="296">Inspect snapshot + coverage</text><text x="130" y="324" class="diagram-small">Check addresses, effects, and unsupported operations</text><text x="93" y="413" class="sketch-number">4</text><path d="M125 386 Q440 382 755 385 Q771 386 770 402 L769 451 Q769 468 754 466 Q440 463 125 467 Q108 466 111 450 L110 402 Q110 384 125 386 Z" class="diagram-box diagram-region-0"/><text x="130" y="416">Choose a bounded trace or LLVM artifact</text><text x="130" y="444" class="diagram-small">Supply a seed and explicit budgets when required</text></svg></div><figcaption>A first-run sequence. Tool availability and operation support are checked independently.</figcaption></figure></section>
+<nav class="doc-toc" aria-label="Contents"><p><strong>Contents</strong></p><ol><li><a href="#first-run-sequence">First-run sequence</a></li><li><a href="#showcase-elf">Showcase ELF</a></li><li><a href="#related-documentation">Related documentation</a></li></ol></nav>
+<section id="first-run-flow"><h2 id="first-run-sequence">First-run sequence<a class="heading-anchor" href="#first-run-sequence" aria-label="Link to First-run sequence">#</a></h2><figure class="technical-figure"><div class="technical-diagram sketch-diagram" tabindex="0" aria-label="Scrollable First-run sequence"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 524" role="img" aria-labelledby="first-run-flow-title"><title id="first-run-flow-title">First-run sequence</title><path d="M456 106 C450 134 456 124 456 144 m-6 -9 l6 9 5 -10" class="diagram-line"/><text x="93" y="53" class="sketch-number">1</text><path d="M125 26 Q440 22 755 25 Q771 26 770 42 L769 91 Q769 108 754 106 Q440 103 125 107 Q108 106 111 90 L110 42 Q110 24 125 26 Z" class="diagram-box diagram-region-0"/><text x="130" y="56">hydirctl doctor</text><text x="130" y="84" class="diagram-small">Check the tools that the selected workflow requires</text><path d="M456 226 C450 254 456 244 456 264 m-6 -9 l6 9 5 -10" class="diagram-line"/><text x="93" y="173" class="sketch-number">2</text><path d="M125 146 Q440 142 755 145 Q771 146 770 162 L769 211 Q769 228 754 226 Q440 223 125 227 Q108 226 111 210 L110 162 Q110 144 125 146 Z" class="diagram-box diagram-region-1"/><text x="130" y="176">Open PRISM or select a function</text><text x="130" y="204" class="diagram-small">The GUI or the CLI starts managed Ghidra analysis</text><path d="M456 346 C450 374 456 364 456 384 m-6 -9 l6 9 5 -10" class="diagram-line"/><text x="93" y="293" class="sketch-number">3</text><path d="M125 266 Q440 262 755 265 Q771 266 770 282 L769 331 Q769 348 754 346 Q440 343 125 347 Q108 346 111 330 L110 282 Q110 264 125 266 Z" class="diagram-box diagram-region-2"/><text x="130" y="296">Inspect snapshot and coverage</text><text x="130" y="324" class="diagram-small">Check addresses, effects, and unsupported operations</text><text x="93" y="413" class="sketch-number">4</text><path d="M125 386 Q440 382 755 385 Q771 386 770 402 L769 451 Q769 468 754 466 Q440 463 125 467 Q108 466 111 450 L110 402 Q110 384 125 386 Z" class="diagram-box diagram-region-0"/><text x="130" y="416">Select a bounded trace or LLVM artifact</text><text x="130" y="444" class="diagram-small">Supply a seed and explicit budgets when required</text></svg></div><figcaption>First-run sequence. Tool availability and operation support are checked independently.</figcaption></figure></section>
 
-<p>Open the checked-in PRISM ELF for a tour of the workbench. Use the smaller
-<code>max2.elf</code> for a focused command-line walkthrough. Run these commands from the
-repository root with Rust 1.96:</p>
+<p>The checked-in PRISM ELF demonstrates the desktop workbench. The smaller
+<code>max2.elf</code> supports a focused command-line walkthrough. Run the following
+commands from the repository root with Rust 1.96:</p>
 <pre><code class="language-bash">cargo run --locked --bin hydirctl -- doctor
 cargo run --locked --bin hydir -- --open-local demo/hydir-prism.elf hydir_stage_decision
 cargo run --locked --bin hydirctl -- discover fuzz/corpus/elf_import/max2.elf
 cargo run --locked --bin hydirctl -- lift fuzz/corpus/elf_import/max2.elf --function hydir_max2 --ir state
 cargo run --locked --bin hydirctl -- decompile fuzz/corpus/elf_import/max2.elf --function hydir_max2 --view unit
 </code></pre>
-<p>To reproduce the Ghidra-backed path from the CLI, run the following commands.
-HydIR provisions its pinned container on the first analysis; no Ghidra project
-setup is required. The GUI starts the same analysis when you open the ELF.</p>
+<p>To reproduce the Ghidra-backed path from the command-line interface (CLI), run
+the following commands. HydIR provisions its pinned container on the first
+analysis. No Ghidra project setup is required. The GUI starts the same analysis
+when the ELF is opened.</p>
 <pre><code class="language-bash">cargo run --locked -p hydir-cli -- ghidra analyze demo/hydir-prism.elf --output target/prism-ghidra.json --function 0x20137c
 cargo run --locked -p hydir-cli -- ghidra-snapshot verify demo/hydir-prism.elf target/prism-ghidra.json
 cargo run --locked -p hydir-cli -- ghidra-snapshot coverage demo/hydir-prism.elf target/prism-ghidra.json
@@ -56,12 +59,12 @@ cargo run --locked -p hydir-cli -- ghidra-snapshot llvm-cfg-calls demo/hydir-pri
 </code></pre>
 <p>For the declared-stack example, create <code>allocations.json</code> containing
 <code>{&quot;schema_version&quot;:1,&quot;regions&quot;:[{&quot;kind&quot;:&quot;stack&quot;,&quot;space&quot;:&quot;ram&quot;,&quot;base&quot;:7340024,&quot;byte_len&quot;:16}]}</code>.
-The declaration bounds memory; the seed supplies any known initial bytes.
+The declaration bounds memory. The seed supplies any known initial bytes.
 For a completed DynamicTrace v3, <code>ghidra-snapshot rediscover-jumps</code> produces a
 byte-verified, input-specific candidate plan. <code>rediscover-jumps-apply</code> runs
 targeted Ghidra reanalysis in an isolated project copy and keeps the unknown
 computed branch edge in the resulting snapshot.</p>
-<p>For a stripped ELF with no function names, open
+<p>To inspect a stripped ELF with no function names, open
 <code>tests/fixtures/hydir-password-gate-stripped.elf</code> in the GUI and select the
 recovered function at <code>0x2016d0</code>. The P-code view links its loop, <code>.rodata</code>
 load, and bounded trace to disassembly. On Linux, run
@@ -69,48 +72,50 @@ load, and bounded trace to disassembly. On Linux, run
 Ghidra export, coverage and CFG LLVM artifacts, and matching versus mismatching
 password traces. The script writes its artifacts under
 <code>target/demo-ghidra-password-lift/</code> and reports both return values. It uses the
-same pinned worker as the GUI; <code>HYDIR_GHIDRA_HOME</code> can select a local Ghidra
+same pinned worker as the GUI. <code>HYDIR_GHIDRA_HOME</code> can select a local Ghidra
 12.1.4 installation for development. <code>llvm-cfg-image</code> emits a version 3 module
 with up to 64 KiB of validated read-only ELF bytes embedded beside a separate
 mutable guest-memory window. Unknown bytes and unsupported effects still stop
-explicitly; the existing version 2 LLVM path remains available.</p>
-<p>Replace the ELF path and function selector with your own. <code>discover</code> returns
-FunctionIndex IDs for entries without usable names. The GUI also opens an ELF
-through its local file control. The call trace uses a concrete seed and stops
-explicitly at unsupported or unresolved call boundaries. In the GUI, open
-<code>hydir_stage_call_chain</code> and use the Call trace panel with the seed JSON.
-The indirect call command exercises bounded automatic export for a concrete
-callee. Unknown indirect targets stop without guessing a function.
-Automatic call tracing exports the function reached by the seed before spending
-its function budget on other static call targets.
-The indirect-jump command emits a bounded LLVM path module that dispatches a known
-indirect jump to an instruction in the selected function. The call LLVM
+explicitly. The existing version 2 LLVM path remains available.</p>
+<p>To analyze another binary, replace the ELF path and the function selector.
+<code>discover</code> returns FunctionIndex IDs for entries without usable names. The GUI
+also opens an ELF through its local file control. The call trace uses a
+concrete seed and stops explicitly at unsupported or unresolved call
+boundaries. In the GUI, open <code>hydir_stage_call_chain</code> and use the Call trace
+panel with the seed JSON. The indirect call command exercises bounded automatic
+export for a concrete callee. Unknown indirect targets stop without guessing a
+function. Automatic call tracing exports the function reached by the seed
+before it spends its function budget on other static call targets.
+The indirect-jump command emits a bounded LLVM path module that dispatches a
+known indirect jump to an instruction in the selected function. The call LLVM
 commands emit one state machine over the loaded caller and callee snapshots.
-The automatic form collects functions reached by the seed; the snapshot form
-accepts saved exports. Both share register and RAM state, check return targets, and leave unsupported
-effects and missing callees as explicit stops. Its fidelity is still unknown
-until a path is compared with Rust, Ghidra, or native execution.
+The automatic form collects functions reached by the seed. The snapshot form
+accepts saved exports. Both forms share register and RAM state, check return
+targets, and leave unsupported effects and missing callees as explicit stops.
+The fidelity of the emitted module remains unknown until a path is compared
+with Rust, Ghidra, or native execution.
 Native CLI commands
 cover every IR stage, low-level and structured C, whole-file batch output,
 coverage, and per-address explanations.</p>
 <h2 id="showcase-elf">Showcase ELF<a class="heading-anchor" href="#showcase-elf" aria-label="Link to Showcase ELF">#</a></h2>
-<p><a href="https://github.com/Achxy/hydir-2/blob/main/demo/hydir-prism.elf"><code>demo/hydir-prism.elf</code></a> is a ready-to-open, 3.2 KB
+<p><a href="https://github.com/Achxy/hydir-2/blob/main/demo/hydir-prism.elf"><code>demo/hydir-prism.elf</code></a> is a checked-in, 3.2 KB
 Linux x86-64 executable with 13 named functions. Its source is
 <a href="https://github.com/Achxy/hydir-2/blob/main/tests/fixtures/hydir_prism_showcase.S"><code>hydir_prism_showcase.S</code></a>. Select
 <code>hydir_stage_decision</code> for a branching CFG and C output, <code>hydir_stage_stack_mix</code>
 for physical stack state, <code>hydir_stage_call_chain</code> for a direct call,
 <code>hydir_stage_loop_sum</code> for a back edge, and <code>hydir_stage_record_parent</code> for
-mapped-global effects. <code>hydir_stage_leaf_add</code> is a compact Triton example;
+mapped-global effects. <code>hydir_stage_leaf_add</code> is a compact Triton example.
 <code>hydir_stage_patch_portal</code> is sized to demonstrate a verified entry trampoline
 into a new ELF copy.</p>
 <p>Seven functions have exact native instruction coverage. The Linux entry point
-and three <code>prism_write_*</code> runtime helpers contain <code>syscall</code>; their native C
+and three <code>prism_write_*</code> runtime helpers contain <code>syscall</code>. Their native C
 keeps those instructions as explicit opaque effects. Region Studio and the
 C output tab show that low-level C and its fidelity status when structured C
 is unavailable. Select <code>hydir_stage_patch_portal</code> for the PatchLang
 demonstration.</p>
-<p>The <a href="/start">on-site quick start</a> provides a GUI route, commands, and result interpretation. The binary can be inspected on Windows;
-native execution and whole-executable rebuild require Linux x86-64. Triton
+<p>The <a href="/start">on-site quick start</a> provides a GUI route, commands, and result interpretation.
+The binary can be inspected on Windows.
+Native execution and whole-executable rebuild require Linux x86-64. Triton
 requires its optional Python dependency, and remote features require a running
 authenticated service.</p>
 
@@ -118,6 +123,7 @@ authenticated service.</p>
 <h2 id="related-documentation">Related documentation<a class="heading-anchor" href="#related-documentation" aria-label="Link to Related documentation">#</a></h2>
 <ul><li><a href="/docs/ghidra">Ghidra snapshots and execution</a></li><li><a href="/docs/native-analysis">Native analysis: ELF to C</a></li><li><a href="/docs/desktop">Desktop workbench and local projects</a></li><li><a href="/docs/symbolic">Symbolic exploration with Triton</a></li></ul>
 </main>
-<footer class="site-footer"><p><a href="/">HydIR</a> · <a href="https://github.com/Achxy/hydir-2">GitHub</a> · <a href="/#maintainers">Maintainers</a> · <a href="https://github.com/Achxy/hydir-2/blob/main/blog/content/guides/first-run.md">Edit this page</a> · <a href="https://github.com/Achxy/hydir-2/blob/main/LICENSE">AGPL-3.0-only</a></p></footer>
+</div>
+<footer class="site-footer"><div class="footer-copy"><p>HydIR is open-source software licensed under the <a href="https://github.com/Achxy/hydir-2/blob/main/LICENSE">GNU Affero General Public License v3.0</a>. See the repository for license notices and contribution guidelines.</p><ul><li><a href="https://github.com/Achxy/hydir-2">Source code</a></li><li><a href="https://github.com/Achxy/hydir-2/issues">Report an issue</a></li><li><a href="https://github.com/Achxy/hydir-2/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="/#maintainers">Maintainers</a></li></ul></div><a class="footer-brand" href="/" aria-label="HydIR home"><img src="/assets/hydir-logo.jpg" width="722" height="831" alt="HydIR dragon logo"></a></footer>
 </body>
 </html>

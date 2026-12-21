@@ -1,0 +1,1036 @@
+# Ghidra P-code tour dump. Written by DumpPcodeTour.java; do not edit by hand.
+# Ghidra version: 12.2 PUBLIC, build date 2026-Oct-16 1220 UTC
+# Language ID: x86:LE:64:default
+# Compiler spec ID: gcc
+# ELF file: pcode-tour.elf
+# ELF SHA-256: 951950cc8afad80765109399a7b287ea89a935cf356f34a467de0248b512f699
+# Build commands (clang and ld.lld from LLVM 22.1.0, run in the examples directory):
+#   clang --target=x86_64-unknown-linux-gnu -c pcode-tour.s -o $TMP/tour-asm.o
+#   clang --target=x86_64-unknown-linux-gnu -O1 -g -ffreestanding -fno-pic -fno-stack-protector -fno-asynchronous-unwind-tables -fdebug-compilation-dir=. -c pcode-tour.c -o $TMP/tour-c.o
+#   ld.lld -static -nostdlib --build-id=none --image-base=0x400000 -e tour_entry -o pcode-tour.elf $TMP/tour-asm.o $TMP/tour-c.o
+# Headless command (default auto-analysis):
+#   analyzeHeadless <project dir> PcodeTour -import <examples dir>/pcode-tour.elf -scriptPath <examples dir> -postScript DumpPcodeTour.java <examples dir>/pcode-tour.txt -deleteProject
+#
+# RAW sections: per instruction, each op from Instruction.getPcode() is two lines:
+#   #<n>  text from ghidra.app.util.pcode.StringPcodeFormatter (the Listing form;
+#         <k> on its own line is a p-code label inside the instruction)
+#         PcodeOp.toString(), the (space, offset, size) form
+# HIGH sections: <instruction address>:<sequence time>  PcodeOpAST.toString()
+#   ; HighVariable.getName() of the output and inputs. UNNAMED is the name Ghidra
+#   gives a HighVariable that has no symbol.
+# SPACES: endian is Language.isBigEndian(); AddressSpace has no per-space accessor.
+# COUNTS: high columns are HighFunction.getPcodeOps() totals per simplification style.
+
+== SPACES
+name       id      type       addr_bytes unit_size endian
+const      0x30    constant   8          1         little
+unique     0x123   unique     4          1         little
+ram        0x1b1   ram        8          1         little
+register   0x224   register   4          1         little
+
+== RAW tour_entry @ 00401180 (3 instructions, 14 raw p-code ops)
+00401180: 31 ff  XOR EDI,EDI
+  #0   CF = COPY 0:1
+       (register, 0x200, 1) COPY (const, 0x0, 1)
+  #1   OF = COPY 0:1
+       (register, 0x20b, 1) COPY (const, 0x0, 1)
+  #2   EDI = INT_XOR EDI, EDI
+       (register, 0x38, 4) INT_XOR (register, 0x38, 4) , (register, 0x38, 4)
+  #3   RDI = INT_ZEXT EDI
+       (register, 0x38, 8) INT_ZEXT (register, 0x38, 4)
+  #4   SF = INT_SLESS EDI, 0:4
+       (register, 0x207, 1) INT_SLESS (register, 0x38, 4) , (const, 0x0, 4)
+  #5   ZF = INT_EQUAL EDI, 0:4
+       (register, 0x206, 1) INT_EQUAL (register, 0x38, 4) , (const, 0x0, 4)
+  #6   $U58300:4 = INT_AND EDI, 0xff:4
+       (unique, 0x58300, 4) INT_AND (register, 0x38, 4) , (const, 0xff, 4)
+  #7   $U58400:1 = POPCOUNT $U58300:4
+       (unique, 0x58400, 1) POPCOUNT (unique, 0x58300, 4)
+  #8   $U58500:1 = INT_AND $U58400:1, 1:1
+       (unique, 0x58500, 1) INT_AND (unique, 0x58400, 1) , (const, 0x1, 1)
+  #9   PF = INT_EQUAL $U58500:1, 0:1
+       (register, 0x202, 1) INT_EQUAL (unique, 0x58500, 1) , (const, 0x0, 1)
+00401182: b8 3c 00 00 00  MOV EAX,0x3c
+  #0   RAX = COPY 60:8
+       (register, 0x0, 8) COPY (const, 0x3c, 8)
+00401187: 0f 05  SYSCALL
+  #0   RCX = COPY 0x401189:8
+       (register, 0x8, 8) COPY (const, 0x401189, 8)
+  #1   R11 = COPY rflags
+       (register, 0x98, 8) COPY (register, 0x280, 8)
+  #2   CALLOTHER "syscall"
+        ---  CALLOTHER (const, 0x5, 4)
+
+== RAW tour_add8 @ 00401189 (3 instructions, 14 raw p-code ops)
+00401189: 89 f8  MOV EAX,EDI
+  #0   EAX = COPY EDI
+       (register, 0x0, 4) COPY (register, 0x38, 4)
+  #1   RAX = INT_ZEXT EAX
+       (register, 0x0, 8) INT_ZEXT (register, 0x0, 4)
+0040118b: 40 00 f0  ADD AL,SIL
+  #0   CF = INT_CARRY AL, SIL
+       (register, 0x200, 1) INT_CARRY (register, 0x0, 1) , (register, 0x30, 1)
+  #1   OF = INT_SCARRY AL, SIL
+       (register, 0x20b, 1) INT_SCARRY (register, 0x0, 1) , (register, 0x30, 1)
+  #2   AL = INT_ADD AL, SIL
+       (register, 0x0, 1) INT_ADD (register, 0x0, 1) , (register, 0x30, 1)
+  #3   SF = INT_SLESS AL, 0:1
+       (register, 0x207, 1) INT_SLESS (register, 0x0, 1) , (const, 0x0, 1)
+  #4   ZF = INT_EQUAL AL, 0:1
+       (register, 0x206, 1) INT_EQUAL (register, 0x0, 1) , (const, 0x0, 1)
+  #5   $U58300:1 = INT_AND AL, 0xff:1
+       (unique, 0x58300, 1) INT_AND (register, 0x0, 1) , (const, 0xff, 1)
+  #6   $U58400:1 = POPCOUNT $U58300:1
+       (unique, 0x58400, 1) POPCOUNT (unique, 0x58300, 1)
+  #7   $U58500:1 = INT_AND $U58400:1, 1:1
+       (unique, 0x58500, 1) INT_AND (unique, 0x58400, 1) , (const, 0x1, 1)
+  #8   PF = INT_EQUAL $U58500:1, 0:1
+       (register, 0x202, 1) INT_EQUAL (unique, 0x58500, 1) , (const, 0x0, 1)
+0040118e: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+
+== RAW tour_add32 @ 0040118f (3 instructions, 15 raw p-code ops)
+0040118f: 89 f8  MOV EAX,EDI
+  #0   EAX = COPY EDI
+       (register, 0x0, 4) COPY (register, 0x38, 4)
+  #1   RAX = INT_ZEXT EAX
+       (register, 0x0, 8) INT_ZEXT (register, 0x0, 4)
+00401191: 01 f0  ADD EAX,ESI
+  #0   CF = INT_CARRY EAX, ESI
+       (register, 0x200, 1) INT_CARRY (register, 0x0, 4) , (register, 0x30, 4)
+  #1   OF = INT_SCARRY EAX, ESI
+       (register, 0x20b, 1) INT_SCARRY (register, 0x0, 4) , (register, 0x30, 4)
+  #2   EAX = INT_ADD EAX, ESI
+       (register, 0x0, 4) INT_ADD (register, 0x0, 4) , (register, 0x30, 4)
+  #3   RAX = INT_ZEXT EAX
+       (register, 0x0, 8) INT_ZEXT (register, 0x0, 4)
+  #4   SF = INT_SLESS EAX, 0:4
+       (register, 0x207, 1) INT_SLESS (register, 0x0, 4) , (const, 0x0, 4)
+  #5   ZF = INT_EQUAL EAX, 0:4
+       (register, 0x206, 1) INT_EQUAL (register, 0x0, 4) , (const, 0x0, 4)
+  #6   $U58300:4 = INT_AND EAX, 0xff:4
+       (unique, 0x58300, 4) INT_AND (register, 0x0, 4) , (const, 0xff, 4)
+  #7   $U58400:1 = POPCOUNT $U58300:4
+       (unique, 0x58400, 1) POPCOUNT (unique, 0x58300, 4)
+  #8   $U58500:1 = INT_AND $U58400:1, 1:1
+       (unique, 0x58500, 1) INT_AND (unique, 0x58400, 1) , (const, 0x1, 1)
+  #9   PF = INT_EQUAL $U58500:1, 0:1
+       (register, 0x202, 1) INT_EQUAL (unique, 0x58500, 1) , (const, 0x0, 1)
+00401193: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+
+== RAW tour_mul @ 00401194 (3 instructions, 11 raw p-code ops)
+00401194: 48 89 f8  MOV RAX,RDI
+  #0   RAX = COPY RDI
+       (register, 0x0, 8) COPY (register, 0x38, 8)
+00401197: 48 f7 e6  MUL RSI
+  #0   $Ua5e00:16 = INT_ZEXT RAX
+       (unique, 0xa5e00, 16) INT_ZEXT (register, 0x0, 8)
+  #1   $Ua5f00:16 = INT_ZEXT RSI
+       (unique, 0xa5f00, 16) INT_ZEXT (register, 0x30, 8)
+  #2   $Ua6100:16 = INT_MULT $Ua5e00:16, $Ua5f00:16
+       (unique, 0xa6100, 16) INT_MULT (unique, 0xa5e00, 16) , (unique, 0xa5f00, 16)
+  #3   RDX = SUBPIECE $Ua6100:16, 8:4
+       (register, 0x10, 8) SUBPIECE (unique, 0xa6100, 16) , (const, 0x8, 4)
+  #4   RAX = SUBPIECE $Ua6100:16, 0:4
+       (register, 0x0, 8) SUBPIECE (unique, 0xa6100, 16) , (const, 0x0, 4)
+  #5   CF = INT_NOTEQUAL RDX, 0:8
+       (register, 0x200, 1) INT_NOTEQUAL (register, 0x10, 8) , (const, 0x0, 8)
+  #6   OF = COPY CF
+       (register, 0x20b, 1) COPY (register, 0x200, 1)
+0040119a: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+
+== RAW tour_load @ 0040119b (2 instructions, 9 raw p-code ops)
+0040119b: 8b 44 b7 10  MOV EAX,dword ptr [RDI + RSI*0x4 + 0x10]
+  #0   $U9d00:8 = INT_ADD 16:8, RDI
+       (unique, 0x9d00, 8) INT_ADD (const, 0x10, 8) , (register, 0x38, 8)
+  #1   $U9e00:8 = INT_MULT RSI, 4:8
+       (unique, 0x9e00, 8) INT_MULT (register, 0x30, 8) , (const, 0x4, 8)
+  #2   $Ua000:8 = INT_ADD $U9d00:8, $U9e00:8
+       (unique, 0xa000, 8) INT_ADD (unique, 0x9d00, 8) , (unique, 0x9e00, 8)
+  #3   $U23c00:4 = LOAD ram($Ua000:8)
+       (unique, 0x23c00, 4) LOAD (const, 0x1b1, 4) , (unique, 0xa000, 8)
+  #4   EAX = COPY $U23c00:4
+       (register, 0x0, 4) COPY (unique, 0x23c00, 4)
+  #5   RAX = INT_ZEXT EAX
+       (register, 0x0, 8) INT_ZEXT (register, 0x0, 4)
+0040119f: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+
+== RAW tour_store @ 004011a0 (2 instructions, 6 raw p-code ops)
+004011a0: 89 77 08  MOV dword ptr [RDI + 0x8],ESI
+  #0   $U8e00:8 = INT_ADD RDI, 8:8
+       (unique, 0x8e00, 8) INT_ADD (register, 0x38, 8) , (const, 0x8, 8)
+  #1   $Ud300:4 = COPY ESI
+       (unique, 0xd300, 4) COPY (register, 0x30, 4)
+  #2   STORE ram($U8e00:8), $Ud300:4
+        ---  STORE (const, 0x1b1, 4) , (unique, 0x8e00, 8) , (unique, 0xd300, 4)
+004011a3: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+
+== RAW tour_bsf @ 004011a4 (2 instructions, 14 raw p-code ops)
+004011a4: 48 0f bc c7  BSF RAX,RDI
+  #0   $U64300:8 = COPY 0:8
+       (unique, 0x64300, 8) COPY (const, 0x0, 8)
+  #1   ZF = INT_EQUAL RDI, 0:8
+       (register, 0x206, 1) INT_EQUAL (register, 0x38, 8) , (const, 0x0, 8)
+  #2   $U64500:1 = INT_EQUAL ZF, 1:1
+       (unique, 0x64500, 1) INT_EQUAL (register, 0x206, 1) , (const, 0x1, 1)
+  #3   CBRANCH <0>, $U64500:1
+        ---  CBRANCH (const, 0x7, 4) , (unique, 0x64500, 1)
+  <1>
+  #4   $U64600:8 = INT_RIGHT RDI, $U64300:8
+       (unique, 0x64600, 8) INT_RIGHT (register, 0x38, 8) , (unique, 0x64300, 8)
+  #5   $U64700:8 = INT_AND $U64600:8, 1:8
+       (unique, 0x64700, 8) INT_AND (unique, 0x64600, 8) , (const, 0x1, 8)
+  #6   $U64800:1 = INT_NOTEQUAL $U64700:8, 0:8
+       (unique, 0x64800, 1) INT_NOTEQUAL (unique, 0x64700, 8) , (const, 0x0, 8)
+  #7   CBRANCH <0>, $U64800:1
+        ---  CBRANCH (const, 0x3, 4) , (unique, 0x64800, 1)
+  #8   $U64300:8 = INT_ADD $U64300:8, 1:8
+       (unique, 0x64300, 8) INT_ADD (unique, 0x64300, 8) , (const, 0x1, 8)
+  #9   BRANCH <1>
+        ---  BRANCH (const, 0xfffffffb, 4)
+  <0>
+  #10  RAX = COPY $U64300:8
+       (register, 0x0, 8) COPY (unique, 0x64300, 8)
+004011a8: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+
+== RAW tour_cmpxchg @ 004011a9 (3 instructions, 22 raw p-code ops)
+004011a9: 48 89 f0  MOV RAX,RSI
+  #0   RAX = COPY RSI
+       (register, 0x0, 8) COPY (register, 0x30, 8)
+004011ac: f0 48 0f b1 17  CMPXCHG.LOCK qword ptr [RDI],RDX
+  #0   CALLOTHER "LOCK"
+        ---  CALLOTHER (const, 0x11, 4)
+  #1   $Ud400:8 = LOAD ram(RDI)
+       (unique, 0xd400, 8) LOAD (const, 0x1b1, 4) , (register, 0x38, 8)
+  #2   $U19ae00:8 = COPY $Ud400:8
+       (unique, 0x19ae00, 8) COPY (unique, 0xd400, 8)
+  #3   CF = INT_LESS RAX, $U19ae00:8
+       (register, 0x200, 1) INT_LESS (register, 0x0, 8) , (unique, 0x19ae00, 8)
+  #4   OF = INT_SBORROW RAX, $U19ae00:8
+       (register, 0x20b, 1) INT_SBORROW (register, 0x0, 8) , (unique, 0x19ae00, 8)
+  #5   $U19b000:8 = INT_SUB RAX, $U19ae00:8
+       (unique, 0x19b000, 8) INT_SUB (register, 0x0, 8) , (unique, 0x19ae00, 8)
+  #6   SF = INT_SLESS $U19b000:8, 0:8
+       (register, 0x207, 1) INT_SLESS (unique, 0x19b000, 8) , (const, 0x0, 8)
+  #7   ZF = INT_EQUAL $U19b000:8, 0:8
+       (register, 0x206, 1) INT_EQUAL (unique, 0x19b000, 8) , (const, 0x0, 8)
+  #8   $U58300:8 = INT_AND $U19b000:8, 0xff:8
+       (unique, 0x58300, 8) INT_AND (unique, 0x19b000, 8) , (const, 0xff, 8)
+  #9   $U58400:1 = POPCOUNT $U58300:8
+       (unique, 0x58400, 1) POPCOUNT (unique, 0x58300, 8)
+  #10  $U58500:1 = INT_AND $U58400:1, 1:1
+       (unique, 0x58500, 1) INT_AND (unique, 0x58400, 1) , (const, 0x1, 1)
+  #11  PF = INT_EQUAL $U58500:1, 0:1
+       (register, 0x202, 1) INT_EQUAL (unique, 0x58500, 1) , (const, 0x0, 1)
+  #12  CBRANCH <0>, ZF
+        ---  CBRANCH (const, 0x3, 4) , (register, 0x206, 1)
+  #13  RAX = COPY $U19ae00:8
+       (register, 0x0, 8) COPY (unique, 0x19ae00, 8)
+  #14  BRANCH <1>
+        ---  BRANCH (const, 0x3, 4)
+  <0>
+  #15  $Ud400:8 = COPY RDX
+       (unique, 0xd400, 8) COPY (register, 0x10, 8)
+  #16  STORE ram(RDI), $Ud400:8
+        ---  STORE (const, 0x1b1, 4) , (register, 0x38, 8) , (unique, 0xd400, 8)
+  <1>
+  #17  CALLOTHER "UNLOCK"
+        ---  CALLOTHER (const, 0x12, 4)
+004011b1: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+
+== RAW tour_rep_stos @ 004011b2 (4 instructions, 17 raw p-code ops)
+004011b2: 48 89 d1  MOV RCX,RDX
+  #0   RCX = COPY RDX
+       (register, 0x8, 8) COPY (register, 0x10, 8)
+004011b5: 89 f0  MOV EAX,ESI
+  #0   EAX = COPY ESI
+       (register, 0x0, 4) COPY (register, 0x30, 4)
+  #1   RAX = INT_ZEXT EAX
+       (register, 0x0, 8) INT_ZEXT (register, 0x0, 4)
+004011b7: f3 aa  STOSB.REP RDI
+  #0   $U26800:1 = INT_EQUAL RCX, 0:8
+       (unique, 0x26800, 1) INT_EQUAL (register, 0x8, 8) , (const, 0x0, 8)
+  #1   CBRANCH *[ram]0x4011b9:8, $U26800:1
+        ---  CBRANCH (ram, 0x4011b9, 8) , (unique, 0x26800, 1)
+  #2   RCX = INT_SUB RCX, 1:8
+       (register, 0x8, 8) INT_SUB (register, 0x8, 8) , (const, 0x1, 8)
+  #3   $U22200:8 = COPY RDI
+       (unique, 0x22200, 8) COPY (register, 0x38, 8)
+  #4   $U22300:8 = INT_ADD RDI, 1:8
+       (unique, 0x22300, 8) INT_ADD (register, 0x38, 8) , (const, 0x1, 8)
+  #5   $U22400:8 = INT_ZEXT DF
+       (unique, 0x22400, 8) INT_ZEXT (register, 0x20a, 1)
+  #6   $U22500:8 = INT_MULT 2:8, $U22400:8
+       (unique, 0x22500, 8) INT_MULT (const, 0x2, 8) , (unique, 0x22400, 8)
+  #7   RDI = INT_SUB $U22300:8, $U22500:8
+       (register, 0x38, 8) INT_SUB (unique, 0x22300, 8) , (unique, 0x22500, 8)
+  #8   $U22700:1 = COPY AL
+       (unique, 0x22700, 1) COPY (register, 0x0, 1)
+  #9   STORE ram($U22200:8), $U22700:1
+        ---  STORE (const, 0x1b1, 4) , (unique, 0x22200, 8) , (unique, 0x22700, 1)
+  #10  BRANCH *[ram]0x4011b7:8
+        ---  BRANCH (ram, 0x4011b7, 8)
+004011b9: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+
+== RAW tour_cmov @ 004011ba (4 instructions, 19 raw p-code ops)
+004011ba: 48 89 f8  MOV RAX,RDI
+  #0   RAX = COPY RDI
+       (register, 0x0, 8) COPY (register, 0x38, 8)
+004011bd: 48 39 f7  CMP RDI,RSI
+  #0   $U79a00:8 = COPY RDI
+       (unique, 0x79a00, 8) COPY (register, 0x38, 8)
+  #1   CF = INT_LESS $U79a00:8, RSI
+       (register, 0x200, 1) INT_LESS (unique, 0x79a00, 8) , (register, 0x30, 8)
+  #2   OF = INT_SBORROW $U79a00:8, RSI
+       (register, 0x20b, 1) INT_SBORROW (unique, 0x79a00, 8) , (register, 0x30, 8)
+  #3   $U79c00:8 = INT_SUB $U79a00:8, RSI
+       (unique, 0x79c00, 8) INT_SUB (unique, 0x79a00, 8) , (register, 0x30, 8)
+  #4   SF = INT_SLESS $U79c00:8, 0:8
+       (register, 0x207, 1) INT_SLESS (unique, 0x79c00, 8) , (const, 0x0, 8)
+  #5   ZF = INT_EQUAL $U79c00:8, 0:8
+       (register, 0x206, 1) INT_EQUAL (unique, 0x79c00, 8) , (const, 0x0, 8)
+  #6   $U58300:8 = INT_AND $U79c00:8, 0xff:8
+       (unique, 0x58300, 8) INT_AND (unique, 0x79c00, 8) , (const, 0xff, 8)
+  #7   $U58400:1 = POPCOUNT $U58300:8
+       (unique, 0x58400, 1) POPCOUNT (unique, 0x58300, 8)
+  #8   $U58500:1 = INT_AND $U58400:1, 1:1
+       (unique, 0x58500, 1) INT_AND (unique, 0x58400, 1) , (const, 0x1, 1)
+  #9   PF = INT_EQUAL $U58500:1, 0:1
+       (register, 0x202, 1) INT_EQUAL (unique, 0x58500, 1) , (const, 0x0, 1)
+004011c0: 48 0f 4c c6  CMOVL RAX,RSI
+  #0   $U25a00:1 = INT_NOTEQUAL OF, SF
+       (unique, 0x25a00, 1) INT_NOTEQUAL (register, 0x20b, 1) , (register, 0x207, 1)
+  #1   $U77200:8 = COPY RSI
+       (unique, 0x77200, 8) COPY (register, 0x30, 8)
+  #2   $U77300:1 = BOOL_NEGATE $U25a00:1
+       (unique, 0x77300, 1) BOOL_NEGATE (unique, 0x25a00, 1)
+  #3   CBRANCH *[ram]0x4011c4:8, $U77300:1
+        ---  CBRANCH (ram, 0x4011c4, 8) , (unique, 0x77300, 1)
+  #4   RAX = COPY $U77200:8
+       (register, 0x0, 8) COPY (unique, 0x77200, 8)
+004011c4: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+
+== RAW tour_call @ 004011c5 (2 instructions, 6 raw p-code ops)
+004011c5: e8 c5 ff ff ff  CALL 0x0040118f
+  #0   RSP = INT_SUB RSP, 8:8
+       (register, 0x20, 8) INT_SUB (register, 0x20, 8) , (const, 0x8, 8)
+  #1   STORE ram(RSP), 0x4011ca:8
+        ---  STORE (const, 0x1b1, 8) , (register, 0x20, 8) , (const, 0x4011ca, 8)
+  #2   CALL *[ram]0x40118f:8
+        ---  CALL (ram, 0x40118f, 8)
+004011ca: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+
+== RAW tour_callind @ 004011cb (2 instructions, 7 raw p-code ops)
+004011cb: ff d7  CALL RDI
+    flows: (none)
+  #0   $U75000:8 = COPY RDI
+       (unique, 0x75000, 8) COPY (register, 0x38, 8)
+  #1   RSP = INT_SUB RSP, 8:8
+       (register, 0x20, 8) INT_SUB (register, 0x20, 8) , (const, 0x8, 8)
+  #2   STORE ram(RSP), 0x4011cd:8
+        ---  STORE (const, 0x1b1, 8) , (register, 0x20, 8) , (const, 0x4011cd, 8)
+  #3   CALLIND $U75000:8
+        ---  CALLIND (unique, 0x75000, 8)
+004011cd: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+
+== RAW tour_switch @ 004011ce (13 instructions, 37 raw p-code ops)
+004011ce: 48 83 ff 03  CMP RDI,0x3
+  #0   $U78e00:8 = COPY RDI
+       (unique, 0x78e00, 8) COPY (register, 0x38, 8)
+  #1   CF = INT_LESS $U78e00:8, 3:8
+       (register, 0x200, 1) INT_LESS (unique, 0x78e00, 8) , (const, 0x3, 8)
+  #2   OF = INT_SBORROW $U78e00:8, 3:8
+       (register, 0x20b, 1) INT_SBORROW (unique, 0x78e00, 8) , (const, 0x3, 8)
+  #3   $U79000:8 = INT_SUB $U78e00:8, 3:8
+       (unique, 0x79000, 8) INT_SUB (unique, 0x78e00, 8) , (const, 0x3, 8)
+  #4   SF = INT_SLESS $U79000:8, 0:8
+       (register, 0x207, 1) INT_SLESS (unique, 0x79000, 8) , (const, 0x0, 8)
+  #5   ZF = INT_EQUAL $U79000:8, 0:8
+       (register, 0x206, 1) INT_EQUAL (unique, 0x79000, 8) , (const, 0x0, 8)
+  #6   $U58300:8 = INT_AND $U79000:8, 0xff:8
+       (unique, 0x58300, 8) INT_AND (unique, 0x79000, 8) , (const, 0xff, 8)
+  #7   $U58400:1 = POPCOUNT $U58300:8
+       (unique, 0x58400, 1) POPCOUNT (unique, 0x58300, 8)
+  #8   $U58500:1 = INT_AND $U58400:1, 1:1
+       (unique, 0x58500, 1) INT_AND (unique, 0x58400, 1) , (const, 0x1, 1)
+  #9   PF = INT_EQUAL $U58500:1, 0:1
+       (register, 0x202, 1) INT_EQUAL (unique, 0x58500, 1) , (const, 0x0, 1)
+004011d2: 77 1f  JA 0x004011f3
+  #0   $U25200:1 = BOOL_OR CF, ZF
+       (unique, 0x25200, 1) BOOL_OR (register, 0x200, 1) , (register, 0x206, 1)
+  #1   $U25400:1 = BOOL_NEGATE $U25200:1
+       (unique, 0x25400, 1) BOOL_NEGATE (unique, 0x25200, 1)
+  #2   CBRANCH *[ram]0x4011f3:8, $U25400:1
+        ---  CBRANCH (ram, 0x4011f3, 8) , (unique, 0x25400, 1)
+004011d4: ff 24 fd 58 01 40 00  JMP qword ptr [0x400158 + RDI*0x8]
+    flows: 004011ed, 004011db, 004011e7, 004011e1
+  #0   $U9500:8 = INT_MULT RDI, 8:8
+       (unique, 0x9500, 8) INT_MULT (register, 0x38, 8) , (const, 0x8, 8)
+  #1   $U9700:8 = INT_ADD 0x400158:8, $U9500:8
+       (unique, 0x9700, 8) INT_ADD (const, 0x400158, 8) , (unique, 0x9500, 8)
+  #2   $U23d00:8 = LOAD ram($U9700:8)
+       (unique, 0x23d00, 8) LOAD (const, 0x1b1, 4) , (unique, 0x9700, 8)
+  #3   BRANCHIND $U23d00:8
+        ---  BRANCHIND (unique, 0x23d00, 8)
+004011db: b8 0a 00 00 00  MOV EAX,0xa
+  #0   RAX = COPY 10:8
+       (register, 0x0, 8) COPY (const, 0xa, 8)
+004011e0: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+004011e1: b8 14 00 00 00  MOV EAX,0x14
+  #0   RAX = COPY 20:8
+       (register, 0x0, 8) COPY (const, 0x14, 8)
+004011e6: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+004011e7: b8 1e 00 00 00  MOV EAX,0x1e
+  #0   RAX = COPY 30:8
+       (register, 0x0, 8) COPY (const, 0x1e, 8)
+004011ec: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+004011ed: b8 28 00 00 00  MOV EAX,0x28
+  #0   RAX = COPY 40:8
+       (register, 0x0, 8) COPY (const, 0x28, 8)
+004011f2: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+004011f3: b8 ff ff ff ff  MOV EAX,0xffffffff
+  #0   RAX = COPY 0xffffffff:8
+       (register, 0x0, 8) COPY (const, 0xffffffff, 8)
+004011f8: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+
+== RAW tour_syscall @ 004011f9 (3 instructions, 7 raw p-code ops)
+004011f9: b8 27 00 00 00  MOV EAX,0x27
+  #0   RAX = COPY 39:8
+       (register, 0x0, 8) COPY (const, 0x27, 8)
+004011fe: 0f 05  SYSCALL
+  #0   RCX = COPY 0x401200:8
+       (register, 0x8, 8) COPY (const, 0x401200, 8)
+  #1   R11 = COPY rflags
+       (register, 0x98, 8) COPY (register, 0x280, 8)
+  #2   CALLOTHER "syscall"
+        ---  CALLOTHER (const, 0x5, 4)
+00401200: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+
+== RAW tour_first @ 00401201 (2 instructions, 4 raw p-code ops)
+00401201: b8 04 00 00 00  MOV EAX,0x4
+  #0   RAX = COPY 4:8
+       (register, 0x0, 8) COPY (const, 0x4, 8)
+00401206: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+
+== RAW tour_second @ 00401207 (2 instructions, 4 raw p-code ops)
+00401207: b8 09 00 00 00  MOV EAX,0x9
+  #0   RAX = COPY 9:8
+       (register, 0x0, 8) COPY (const, 0x9, 8)
+0040120c: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+
+== RAW tour_sum_weights @ 00401210 (13 instructions, 79 raw p-code ops)
+00401210: 48 85 f6  TEST RSI,RSI
+  #0   CF = COPY 0:1
+       (register, 0x200, 1) COPY (const, 0x0, 1)
+  #1   OF = COPY 0:1
+       (register, 0x20b, 1) COPY (const, 0x0, 1)
+  #2   $Ud5700:8 = INT_AND RSI, RSI
+       (unique, 0xd5700, 8) INT_AND (register, 0x30, 8) , (register, 0x30, 8)
+  #3   SF = INT_SLESS $Ud5700:8, 0:8
+       (register, 0x207, 1) INT_SLESS (unique, 0xd5700, 8) , (const, 0x0, 8)
+  #4   ZF = INT_EQUAL $Ud5700:8, 0:8
+       (register, 0x206, 1) INT_EQUAL (unique, 0xd5700, 8) , (const, 0x0, 8)
+  #5   $U58300:8 = INT_AND $Ud5700:8, 0xff:8
+       (unique, 0x58300, 8) INT_AND (unique, 0xd5700, 8) , (const, 0xff, 8)
+  #6   $U58400:1 = POPCOUNT $U58300:8
+       (unique, 0x58400, 1) POPCOUNT (unique, 0x58300, 8)
+  #7   $U58500:1 = INT_AND $U58400:1, 1:1
+       (unique, 0x58500, 1) INT_AND (unique, 0x58400, 1) , (const, 0x1, 1)
+  #8   PF = INT_EQUAL $U58500:1, 0:1
+       (register, 0x202, 1) INT_EQUAL (unique, 0x58500, 1) , (const, 0x0, 1)
+00401213: 7e 1b  JLE 0x00401230
+  #0   $U25d00:1 = INT_NOTEQUAL OF, SF
+       (unique, 0x25d00, 1) INT_NOTEQUAL (register, 0x20b, 1) , (register, 0x207, 1)
+  #1   $U25f00:1 = BOOL_OR ZF, $U25d00:1
+       (unique, 0x25f00, 1) BOOL_OR (register, 0x206, 1) , (unique, 0x25d00, 1)
+  #2   CBRANCH *[ram]0x401230:8, $U25f00:1
+        ---  CBRANCH (ram, 0x401230, 8) , (unique, 0x25f00, 1)
+00401215: 48 83 c7 04  ADD RDI,0x4
+  #0   CF = INT_CARRY RDI, 4:8
+       (register, 0x200, 1) INT_CARRY (register, 0x38, 8) , (const, 0x4, 8)
+  #1   OF = INT_SCARRY RDI, 4:8
+       (register, 0x20b, 1) INT_SCARRY (register, 0x38, 8) , (const, 0x4, 8)
+  #2   RDI = INT_ADD RDI, 4:8
+       (register, 0x38, 8) INT_ADD (register, 0x38, 8) , (const, 0x4, 8)
+  #3   SF = INT_SLESS RDI, 0:8
+       (register, 0x207, 1) INT_SLESS (register, 0x38, 8) , (const, 0x0, 8)
+  #4   ZF = INT_EQUAL RDI, 0:8
+       (register, 0x206, 1) INT_EQUAL (register, 0x38, 8) , (const, 0x0, 8)
+  #5   $U58300:8 = INT_AND RDI, 0xff:8
+       (unique, 0x58300, 8) INT_AND (register, 0x38, 8) , (const, 0xff, 8)
+  #6   $U58400:1 = POPCOUNT $U58300:8
+       (unique, 0x58400, 1) POPCOUNT (unique, 0x58300, 8)
+  #7   $U58500:1 = INT_AND $U58400:1, 1:1
+       (unique, 0x58500, 1) INT_AND (unique, 0x58400, 1) , (const, 0x1, 1)
+  #8   PF = INT_EQUAL $U58500:1, 0:1
+       (register, 0x202, 1) INT_EQUAL (unique, 0x58500, 1) , (const, 0x0, 1)
+00401219: 31 c0  XOR EAX,EAX
+  #0   CF = COPY 0:1
+       (register, 0x200, 1) COPY (const, 0x0, 1)
+  #1   OF = COPY 0:1
+       (register, 0x20b, 1) COPY (const, 0x0, 1)
+  #2   EAX = INT_XOR EAX, EAX
+       (register, 0x0, 4) INT_XOR (register, 0x0, 4) , (register, 0x0, 4)
+  #3   RAX = INT_ZEXT EAX
+       (register, 0x0, 8) INT_ZEXT (register, 0x0, 4)
+  #4   SF = INT_SLESS EAX, 0:4
+       (register, 0x207, 1) INT_SLESS (register, 0x0, 4) , (const, 0x0, 4)
+  #5   ZF = INT_EQUAL EAX, 0:4
+       (register, 0x206, 1) INT_EQUAL (register, 0x0, 4) , (const, 0x0, 4)
+  #6   $U58300:4 = INT_AND EAX, 0xff:4
+       (unique, 0x58300, 4) INT_AND (register, 0x0, 4) , (const, 0xff, 4)
+  #7   $U58400:1 = POPCOUNT $U58300:4
+       (unique, 0x58400, 1) POPCOUNT (unique, 0x58300, 4)
+  #8   $U58500:1 = INT_AND $U58400:1, 1:1
+       (unique, 0x58500, 1) INT_AND (unique, 0x58400, 1) , (const, 0x1, 1)
+  #9   PF = INT_EQUAL $U58500:1, 0:1
+       (register, 0x202, 1) INT_EQUAL (unique, 0x58500, 1) , (const, 0x0, 1)
+0040121b: 0f 1f 44 00 00  NOP dword ptr [RAX + RAX*0x1]
+  #0   $Ua100:8 = INT_MULT RAX, 1:8
+       (unique, 0xa100, 8) INT_MULT (register, 0x0, 8) , (const, 0x1, 8)
+  #1   $Ua300:8 = INT_ADD RAX, $Ua100:8
+       (unique, 0xa300, 8) INT_ADD (register, 0x0, 8) , (unique, 0xa100, 8)
+00401220: 48 63 0f  MOVSXD RCX,dword ptr [RDI]
+  #0   $U23c00:4 = LOAD ram(RDI)
+       (unique, 0x23c00, 4) LOAD (const, 0x1b1, 4) , (register, 0x38, 8)
+  #1   RCX = INT_SEXT $U23c00:4
+       (register, 0x8, 8) INT_SEXT (unique, 0x23c00, 4)
+00401223: 48 01 c8  ADD RAX,RCX
+  #0   CF = INT_CARRY RAX, RCX
+       (register, 0x200, 1) INT_CARRY (register, 0x0, 8) , (register, 0x8, 8)
+  #1   OF = INT_SCARRY RAX, RCX
+       (register, 0x20b, 1) INT_SCARRY (register, 0x0, 8) , (register, 0x8, 8)
+  #2   RAX = INT_ADD RAX, RCX
+       (register, 0x0, 8) INT_ADD (register, 0x0, 8) , (register, 0x8, 8)
+  #3   SF = INT_SLESS RAX, 0:8
+       (register, 0x207, 1) INT_SLESS (register, 0x0, 8) , (const, 0x0, 8)
+  #4   ZF = INT_EQUAL RAX, 0:8
+       (register, 0x206, 1) INT_EQUAL (register, 0x0, 8) , (const, 0x0, 8)
+  #5   $U58300:8 = INT_AND RAX, 0xff:8
+       (unique, 0x58300, 8) INT_AND (register, 0x0, 8) , (const, 0xff, 8)
+  #6   $U58400:1 = POPCOUNT $U58300:8
+       (unique, 0x58400, 1) POPCOUNT (unique, 0x58300, 8)
+  #7   $U58500:1 = INT_AND $U58400:1, 1:1
+       (unique, 0x58500, 1) INT_AND (unique, 0x58400, 1) , (const, 0x1, 1)
+  #8   PF = INT_EQUAL $U58500:1, 0:1
+       (register, 0x202, 1) INT_EQUAL (unique, 0x58500, 1) , (const, 0x0, 1)
+00401226: 48 83 c7 10  ADD RDI,0x10
+  #0   CF = INT_CARRY RDI, 16:8
+       (register, 0x200, 1) INT_CARRY (register, 0x38, 8) , (const, 0x10, 8)
+  #1   OF = INT_SCARRY RDI, 16:8
+       (register, 0x20b, 1) INT_SCARRY (register, 0x38, 8) , (const, 0x10, 8)
+  #2   RDI = INT_ADD RDI, 16:8
+       (register, 0x38, 8) INT_ADD (register, 0x38, 8) , (const, 0x10, 8)
+  #3   SF = INT_SLESS RDI, 0:8
+       (register, 0x207, 1) INT_SLESS (register, 0x38, 8) , (const, 0x0, 8)
+  #4   ZF = INT_EQUAL RDI, 0:8
+       (register, 0x206, 1) INT_EQUAL (register, 0x38, 8) , (const, 0x0, 8)
+  #5   $U58300:8 = INT_AND RDI, 0xff:8
+       (unique, 0x58300, 8) INT_AND (register, 0x38, 8) , (const, 0xff, 8)
+  #6   $U58400:1 = POPCOUNT $U58300:8
+       (unique, 0x58400, 1) POPCOUNT (unique, 0x58300, 8)
+  #7   $U58500:1 = INT_AND $U58400:1, 1:1
+       (unique, 0x58500, 1) INT_AND (unique, 0x58400, 1) , (const, 0x1, 1)
+  #8   PF = INT_EQUAL $U58500:1, 0:1
+       (register, 0x202, 1) INT_EQUAL (unique, 0x58500, 1) , (const, 0x0, 1)
+0040122a: 48 ff ce  DEC RSI
+  #0   OF = INT_SBORROW RSI, 1:8
+       (register, 0x20b, 1) INT_SBORROW (register, 0x30, 8) , (const, 0x1, 8)
+  #1   RSI = INT_SUB RSI, 1:8
+       (register, 0x30, 8) INT_SUB (register, 0x30, 8) , (const, 0x1, 8)
+  #2   SF = INT_SLESS RSI, 0:8
+       (register, 0x207, 1) INT_SLESS (register, 0x30, 8) , (const, 0x0, 8)
+  #3   ZF = INT_EQUAL RSI, 0:8
+       (register, 0x206, 1) INT_EQUAL (register, 0x30, 8) , (const, 0x0, 8)
+  #4   $U58300:8 = INT_AND RSI, 0xff:8
+       (unique, 0x58300, 8) INT_AND (register, 0x30, 8) , (const, 0xff, 8)
+  #5   $U58400:1 = POPCOUNT $U58300:8
+       (unique, 0x58400, 1) POPCOUNT (unique, 0x58300, 8)
+  #6   $U58500:1 = INT_AND $U58400:1, 1:1
+       (unique, 0x58500, 1) INT_AND (unique, 0x58400, 1) , (const, 0x1, 1)
+  #7   PF = INT_EQUAL $U58500:1, 0:1
+       (register, 0x202, 1) INT_EQUAL (unique, 0x58500, 1) , (const, 0x0, 1)
+0040122d: 75 f1  JNZ 0x00401220
+  #0   $U24f00:1 = BOOL_NEGATE ZF
+       (unique, 0x24f00, 1) BOOL_NEGATE (register, 0x206, 1)
+  #1   CBRANCH *[ram]0x401220:8, $U24f00:1
+        ---  CBRANCH (ram, 0x401220, 8) , (unique, 0x24f00, 1)
+0040122f: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+00401230: 31 c0  XOR EAX,EAX
+  #0   CF = COPY 0:1
+       (register, 0x200, 1) COPY (const, 0x0, 1)
+  #1   OF = COPY 0:1
+       (register, 0x20b, 1) COPY (const, 0x0, 1)
+  #2   EAX = INT_XOR EAX, EAX
+       (register, 0x0, 4) INT_XOR (register, 0x0, 4) , (register, 0x0, 4)
+  #3   RAX = INT_ZEXT EAX
+       (register, 0x0, 8) INT_ZEXT (register, 0x0, 4)
+  #4   SF = INT_SLESS EAX, 0:4
+       (register, 0x207, 1) INT_SLESS (register, 0x0, 4) , (const, 0x0, 4)
+  #5   ZF = INT_EQUAL EAX, 0:4
+       (register, 0x206, 1) INT_EQUAL (register, 0x0, 4) , (const, 0x0, 4)
+  #6   $U58300:4 = INT_AND EAX, 0xff:4
+       (unique, 0x58300, 4) INT_AND (register, 0x0, 4) , (const, 0xff, 4)
+  #7   $U58400:1 = POPCOUNT $U58300:4
+       (unique, 0x58400, 1) POPCOUNT (unique, 0x58300, 4)
+  #8   $U58500:1 = INT_AND $U58400:1, 1:1
+       (unique, 0x58500, 1) INT_AND (unique, 0x58400, 1) , (const, 0x1, 1)
+  #9   PF = INT_EQUAL $U58500:1, 0:1
+       (register, 0x202, 1) INT_EQUAL (unique, 0x58500, 1) , (const, 0x0, 1)
+00401232: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+
+== RAW tour_pick @ 00401240 (9 instructions, 35 raw p-code ops)
+00401240: 50  PUSH RAX
+  #0   $U4f900:8 = COPY RAX
+       (unique, 0x4f900, 8) COPY (register, 0x0, 8)
+  #1   RSP = INT_SUB RSP, 8:8
+       (register, 0x20, 8) INT_SUB (register, 0x20, 8) , (const, 0x8, 8)
+  #2   STORE ram(RSP), $U4f900:8
+        ---  STORE (const, 0x1b1, 8) , (register, 0x20, 8) , (unique, 0x4f900, 8)
+00401241: 48 85 ff  TEST RDI,RDI
+  #0   CF = COPY 0:1
+       (register, 0x200, 1) COPY (const, 0x0, 1)
+  #1   OF = COPY 0:1
+       (register, 0x20b, 1) COPY (const, 0x0, 1)
+  #2   $Ud5700:8 = INT_AND RDI, RDI
+       (unique, 0xd5700, 8) INT_AND (register, 0x38, 8) , (register, 0x38, 8)
+  #3   SF = INT_SLESS $Ud5700:8, 0:8
+       (register, 0x207, 1) INT_SLESS (unique, 0xd5700, 8) , (const, 0x0, 8)
+  #4   ZF = INT_EQUAL $Ud5700:8, 0:8
+       (register, 0x206, 1) INT_EQUAL (unique, 0xd5700, 8) , (const, 0x0, 8)
+  #5   $U58300:8 = INT_AND $Ud5700:8, 0xff:8
+       (unique, 0x58300, 8) INT_AND (unique, 0xd5700, 8) , (const, 0xff, 8)
+  #6   $U58400:1 = POPCOUNT $U58300:8
+       (unique, 0x58400, 1) POPCOUNT (unique, 0x58300, 8)
+  #7   $U58500:1 = INT_AND $U58400:1, 1:1
+       (unique, 0x58500, 1) INT_AND (unique, 0x58400, 1) , (const, 0x1, 1)
+  #8   PF = INT_EQUAL $U58500:1, 0:1
+       (register, 0x202, 1) INT_EQUAL (unique, 0x58500, 1) , (const, 0x0, 1)
+00401244: 74 07  JZ 0x0040124d
+  #0   CBRANCH *[ram]0x40124d:8, ZF
+        ---  CBRANCH (ram, 0x40124d, 8) , (register, 0x206, 1)
+00401246: e8 b6 ff ff ff  CALL 0x00401201
+  #0   RSP = INT_SUB RSP, 8:8
+       (register, 0x20, 8) INT_SUB (register, 0x20, 8) , (const, 0x8, 8)
+  #1   STORE ram(RSP), 0x40124b:8
+        ---  STORE (const, 0x1b1, 8) , (register, 0x20, 8) , (const, 0x40124b, 8)
+  #2   CALL *[ram]0x401201:8
+        ---  CALL (ram, 0x401201, 8)
+0040124b: eb 05  JMP 0x00401252
+  #0   BRANCH *[ram]0x401252:8
+        ---  BRANCH (ram, 0x401252, 8)
+0040124d: e8 b5 ff ff ff  CALL 0x00401207
+  #0   RSP = INT_SUB RSP, 8:8
+       (register, 0x20, 8) INT_SUB (register, 0x20, 8) , (const, 0x8, 8)
+  #1   STORE ram(RSP), 0x401252:8
+        ---  STORE (const, 0x1b1, 8) , (register, 0x20, 8) , (const, 0x401252, 8)
+  #2   CALL *[ram]0x401207:8
+        ---  CALL (ram, 0x401207, 8)
+00401252: 48 ff c0  INC RAX
+  #0   OF = INT_SCARRY RAX, 1:8
+       (register, 0x20b, 1) INT_SCARRY (register, 0x0, 8) , (const, 0x1, 8)
+  #1   RAX = INT_ADD RAX, 1:8
+       (register, 0x0, 8) INT_ADD (register, 0x0, 8) , (const, 0x1, 8)
+  #2   SF = INT_SLESS RAX, 0:8
+       (register, 0x207, 1) INT_SLESS (register, 0x0, 8) , (const, 0x0, 8)
+  #3   ZF = INT_EQUAL RAX, 0:8
+       (register, 0x206, 1) INT_EQUAL (register, 0x0, 8) , (const, 0x0, 8)
+  #4   $U58300:8 = INT_AND RAX, 0xff:8
+       (unique, 0x58300, 8) INT_AND (register, 0x0, 8) , (const, 0xff, 8)
+  #5   $U58400:1 = POPCOUNT $U58300:8
+       (unique, 0x58400, 1) POPCOUNT (unique, 0x58300, 8)
+  #6   $U58500:1 = INT_AND $U58400:1, 1:1
+       (unique, 0x58500, 1) INT_AND (unique, 0x58400, 1) , (const, 0x1, 1)
+  #7   PF = INT_EQUAL $U58500:1, 0:1
+       (register, 0x202, 1) INT_EQUAL (unique, 0x58500, 1) , (const, 0x0, 1)
+00401255: 59  POP RCX
+  #0   $Ua9400:8 = COPY 0:8
+       (unique, 0xa9400, 8) COPY (const, 0x0, 8)
+  #1   $Ua9400:8 = LOAD ram(RSP)
+       (unique, 0xa9400, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #2   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #3   RCX = COPY $Ua9400:8
+       (register, 0x8, 8) COPY (unique, 0xa9400, 8)
+00401256: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+
+== RAW tour_bump @ 00401260 (4 instructions, 7 raw p-code ops)
+00401260: 48 c7 05 15 10 00 00 01 00 00 00  MOV qword ptr [0x00402280],0x1
+  #0   *[ram]0x402280:8 = COPY 1:8
+       (ram, 0x402280, 8) COPY (const, 0x1, 8)
+0040126b: 48 c7 07 02 00 00 00  MOV qword ptr [RDI],0x2
+  #0   $Ud400:8 = COPY 2:8
+       (unique, 0xd400, 8) COPY (const, 0x2, 8)
+  #1   STORE ram(RDI), $Ud400:8
+        ---  STORE (const, 0x1b1, 4) , (register, 0x38, 8) , (unique, 0xd400, 8)
+00401272: 48 8b 05 07 10 00 00  MOV RAX,qword ptr [0x00402280]
+  #0   RAX = COPY *[ram]0x402280:8
+       (register, 0x0, 8) COPY (ram, 0x402280, 8)
+00401279: c3  RET
+  #0   RIP = LOAD ram(RSP)
+       (register, 0x288, 8) LOAD (const, 0x1b1, 8) , (register, 0x20, 8)
+  #1   RSP = INT_ADD RSP, 8:8
+       (register, 0x20, 8) INT_ADD (register, 0x20, 8) , (const, 0x8, 8)
+  #2   RETURN RIP
+        ---  RETURN (register, 0x288, 8)
+
+== HIGH tour_sum_weights style=decompile (17 ops, 5 basic blocks)
+-- C
+long tour_sum_weights(item *items,long n)
+
+{
+  long lVar1;
+  int *piVar2;
+
+                    /* Unresolved local var: long total@[???]
+                       Unresolved local var: long i@[???] */
+  if (n < 1) {
+    return 0;
+  }
+  piVar2 = &items->weight;
+  lVar1 = 0;
+  do {
+    lVar1 = lVar1 + *piVar2;
+    piVar2 = piVar2 + 4;
+    n = n + -1;
+  } while (n != 0);
+  return lVar1;
+}
+-- ops
+block 0 [00401210-00401213] in=[] out=[2,1]
+  00401213:10  (unique, 0x25f00, 1) INT_SLESS (register, 0x30, 8) , (const, 0x1, 8) ; out=UNNAMED in0=n
+  00401213:11   ---  CBRANCH (ram, 0x401230, 1) , (unique, 0x25f00, 1) ; in1=UNNAMED
+block 1 [00401230-00401232] in=[0] out=[]
+  00401230:69  (register, 0x0, 8) COPY (const, 0x0, 8) ; out=UNNAMED
+  00401232:78   ---  RETURN (const, 0x0, 8) , (register, 0x0, 8) ; in1=UNNAMED
+block 2 [00401215-0040121b] in=[0] out=[3]
+  00401215:117  (register, 0x38, 8) PTRSUB (register, 0x38, 8) , (const, 0x4, 8) ; out=piVar2 in0=items
+  00401219:104  (register, 0x0, 8) COPY (const, 0x0, 8) ; out=lVar1
+block 3 [00401220-0040122d] in=[2,3] out=[4,3]
+  00401220:110  (register, 0x38, 8) MULTIEQUAL (register, 0x38, 8) , (register, 0x38, 8) ; out=piVar2 in0=piVar2 in1=piVar2
+  00401220:109  (register, 0x30, 8) MULTIEQUAL (register, 0x30, 8) , (register, 0x30, 8) ; out=n in0=n in1=n
+  00401220:107  (register, 0x0, 8) MULTIEQUAL (register, 0x0, 8) , (register, 0x0, 8) ; out=lVar1 in0=lVar1 in1=lVar1
+  00401220:33  (unique, 0x23c00, 4) LOAD (const, 0x1b1, 4) , (register, 0x38, 8) ; out=UNNAMED in1=piVar2
+  00401220:34  (register, 0x8, 8) INT_SEXT (unique, 0x23c00, 4) ; out=UNNAMED in0=UNNAMED
+  00401223:37  (register, 0x0, 8) INT_ADD (register, 0x0, 8) , (register, 0x8, 8) ; out=lVar1 in0=lVar1 in1=UNNAMED
+  00401226:118  (register, 0x38, 8) PTRADD (register, 0x38, 8) , (const, 0x4, 8) , (const, 0x4, 8) ; out=piVar2 in0=piVar2
+  0040122a:54  (register, 0x30, 8) INT_ADD (register, 0x30, 8) , (const, 0xffffffffffffffff, 8) ; out=n in0=n
+  0040122a:56  (register, 0x206, 1) INT_NOTEQUAL (register, 0x30, 8) , (const, 0x0, 8) ; out=UNNAMED in0=n
+  0040122d:62   ---  CBRANCH (ram, 0x401220, 1) , (register, 0x206, 1) ; in1=UNNAMED
+block 4 [0040122f-0040122f] in=[3] out=[]
+  0040122f:65   ---  RETURN (const, 0x0, 8) , (register, 0x0, 8) ; in1=lVar1
+
+== HIGH tour_sum_weights style=normalize (17 ops, 5 basic blocks)
+-- ops
+block 0 [00401210-00401213] in=[] out=[2,1]
+  00401213:10  (unique, 0x25f00, 1) INT_SLESS (register, 0x30, 8) , (const, 0x1, 8)
+  00401213:11   ---  CBRANCH (ram, 0x401230, 1) , (unique, 0x25f00, 1)
+block 1 [00401230-00401232] in=[0] out=[]
+  00401230:69  (register, 0x0, 8) COPY (const, 0x0, 8)
+  00401232:78   ---  RETURN (const, 0x0, 8) , (register, 0x0, 8)
+block 2 [00401215-0040121b] in=[0] out=[3]
+  00401215:14  (register, 0x38, 8) INT_ADD (register, 0x38, 8) , (const, 0x4, 8)
+  00401219:104  (register, 0x0, 8) COPY (const, 0x0, 8)
+block 3 [00401220-0040122d] in=[2,3] out=[3,4]
+  00401220:110  (register, 0x38, 8) MULTIEQUAL (register, 0x38, 8) , (register, 0x38, 8)
+  00401220:109  (register, 0x30, 8) MULTIEQUAL (register, 0x30, 8) , (register, 0x30, 8)
+  00401220:107  (register, 0x0, 8) MULTIEQUAL (register, 0x0, 8) , (register, 0x0, 8)
+  00401220:33  (unique, 0x23c00, 4) LOAD (const, 0x1b1, 4) , (register, 0x38, 8)
+  00401220:34  (register, 0x8, 8) INT_SEXT (unique, 0x23c00, 4)
+  00401223:37  (register, 0x0, 8) INT_ADD (register, 0x0, 8) , (register, 0x8, 8)
+  00401226:46  (register, 0x38, 8) INT_ADD (register, 0x38, 8) , (const, 0x10, 8)
+  0040122a:54  (register, 0x30, 8) INT_ADD (register, 0x30, 8) , (const, 0xffffffffffffffff, 8)
+  0040122a:56  (register, 0x206, 1) INT_EQUAL (register, 0x30, 8) , (const, 0x0, 8)
+  0040122d:62   ---  CBRANCH (ram, 0x401220, 1) , (register, 0x206, 1)
+block 4 [0040122f-0040122f] in=[3] out=[]
+  0040122f:65   ---  RETURN (const, 0x0, 8) , (register, 0x0, 8)
+
+== HIGH tour_pick style=decompile (8 ops, 4 basic blocks)
+-- C
+long tour_pick(long condition)
+
+{
+  long lVar1;
+
+                    /* Unresolved local var: long x@[???] */
+  if (condition == 0) {
+    lVar1 = tour_second();
+  }
+  else {
+    lVar1 = tour_first();
+  }
+  return lVar1 + 1;
+}
+-- ops
+block 0 [00401240-00401244] in=[] out=[2,1]
+  00401241:7  (register, 0x206, 1) INT_EQUAL (register, 0x38, 8) , (const, 0x0, 8) ; out=UNNAMED in0=condition
+  00401244:12   ---  CBRANCH (ram, 0x40124d, 1) , (register, 0x206, 1) ; in1=UNNAMED
+block 1 [0040124d-0040124d] in=[0] out=[3]
+  0040124d:34  (register, 0x0, 8) CALL (ram, 0x401207, 8) ; out=lVar1
+block 2 [00401246-0040124b] in=[0] out=[3]
+  00401246:15  (register, 0x0, 8) CALL (ram, 0x401201, 8) ; out=lVar1
+  0040124b:16   ---  BRANCH (ram, 0x401252, 1)
+block 3 [00401252-00401256] in=[2,1] out=[]
+  00401252:44  (register, 0x0, 8) MULTIEQUAL (register, 0x0, 8) , (register, 0x0, 8) ; out=lVar1 in0=lVar1 in1=lVar1
+  00401252:18  (register, 0x0, 8) INT_ADD (register, 0x0, 8) , (const, 0x1, 8) ; out=UNNAMED in0=lVar1
+  00401256:31   ---  RETURN (const, 0x0, 8) , (register, 0x0, 8) ; in1=UNNAMED
+
+== HIGH tour_pick style=normalize (8 ops, 4 basic blocks)
+-- ops
+block 0 [00401240-00401244] in=[] out=[2,1]
+  00401241:7  (register, 0x206, 1) INT_EQUAL (register, 0x38, 8) , (const, 0x0, 8)
+  00401244:12   ---  CBRANCH (ram, 0x40124d, 1) , (register, 0x206, 1)
+block 1 [0040124d-0040124d] in=[0] out=[3]
+  0040124d:34  (register, 0x0, 8) CALL (ram, 0x401207, 8)
+block 2 [00401246-0040124b] in=[0] out=[3]
+  00401246:15  (register, 0x0, 8) CALL (ram, 0x401201, 8)
+  0040124b:16   ---  BRANCH (ram, 0x401252, 1)
+block 3 [00401252-00401256] in=[2,1] out=[]
+  00401252:44  (register, 0x0, 8) MULTIEQUAL (register, 0x0, 8) , (register, 0x0, 8)
+  00401252:18  (register, 0x0, 8) INT_ADD (register, 0x0, 8) , (const, 0x1, 8)
+  00401256:31   ---  RETURN (const, 0x0, 8) , (register, 0x0, 8)
+
+== HIGH tour_bump style=decompile (6 ops, 1 basic blocks)
+-- C
+long tour_bump(long *slot)
+
+{
+  tour_counter = 1;
+  *slot = 2;
+  return tour_counter;
+}
+-- ops
+block 0 [00401260-00401279] in=[] out=[]
+  00401260:0  (ram, 0x402280, 8) COPY (const, 0x1, 8) ; out=tour_counter
+  0040126b:9  (ram, 0x402280, 8) INDIRECT (ram, 0x402280, 8) , (const, 0x2, 4) ; out=tour_counter in0=tour_counter
+  0040126b:2   ---  STORE (const, 0x1b1, 4) , (register, 0x38, 8) , (const, 0x2, 8) ; in1=slot
+  00401272:3  (register, 0x0, 8) COPY (ram, 0x402280, 8) ; out=UNNAMED in0=tour_counter
+  00401279:8  (ram, 0x402280, 8) COPY (ram, 0x402280, 8) ; out=tour_counter in0=tour_counter
+  00401279:6   ---  RETURN (const, 0x0, 8) , (register, 0x0, 8) ; in1=UNNAMED
+
+== HIGH tour_bump style=normalize (6 ops, 1 basic blocks)
+-- ops
+block 0 [00401260-00401279] in=[] out=[]
+  00401260:0  (ram, 0x402280, 8) COPY (const, 0x1, 8)
+  0040126b:9  (ram, 0x402280, 8) INDIRECT (ram, 0x402280, 8) , (const, 0x2, 4)
+  0040126b:2   ---  STORE (const, 0x1b1, 4) , (register, 0x38, 8) , (const, 0x2, 8)
+  00401272:3  (register, 0x0, 8) COPY (ram, 0x402280, 8)
+  00401279:8  (ram, 0x402280, 8) COPY (ram, 0x402280, 8)
+  00401279:6   ---  RETURN (const, 0x0, 8) , (register, 0x0, 8)
+
+== HIGH tour_switch style=decompile (11 ops, 6 basic blocks)
+-- C
+undefined8 tour_switch(undefined8 param_1)
+
+{
+  switch(param_1) {
+  case 0:
+    return 10;
+  case 1:
+    return 0x14;
+  case 2:
+    return 0x1e;
+  case 3:
+    return 0x28;
+  default:
+    return 0xffffffff;
+  }
+}
+-- ops
+block 0 [004011ce-004011d4] in=[] out=[5,4,3,2,1]
+  004011d4:16   ---  BRANCHIND (register, 0x38, 8) ; in0=param_1
+block 1 [004011f3-004011f8] in=[0] out=[]
+  004011f3:17  (register, 0x0, 8) COPY (const, 0xffffffff, 8) ; out=UNNAMED
+  004011f8:20   ---  RETURN (const, 0x0, 8) , (register, 0x0, 8) ; in1=UNNAMED
+block 2 [004011ed-004011f2] in=[0] out=[]
+  004011ed:21  (register, 0x0, 8) COPY (const, 0x28, 8) ; out=UNNAMED
+  004011f2:24   ---  RETURN (const, 0x0, 8) , (register, 0x0, 8) ; in1=UNNAMED
+block 3 [004011e7-004011ec] in=[0] out=[]
+  004011e7:25  (register, 0x0, 8) COPY (const, 0x1e, 8) ; out=UNNAMED
+  004011ec:28   ---  RETURN (const, 0x0, 8) , (register, 0x0, 8) ; in1=UNNAMED
+block 4 [004011e1-004011e6] in=[0] out=[]
+  004011e1:29  (register, 0x0, 8) COPY (const, 0x14, 8) ; out=UNNAMED
+  004011e6:32   ---  RETURN (const, 0x0, 8) , (register, 0x0, 8) ; in1=UNNAMED
+block 5 [004011db-004011e0] in=[0] out=[]
+  004011db:33  (register, 0x0, 8) COPY (const, 0xa, 8) ; out=UNNAMED
+  004011e0:36   ---  RETURN (const, 0x0, 8) , (register, 0x0, 8) ; in1=UNNAMED
+
+== HIGH tour_switch style=normalize (16 ops, 7 basic blocks)
+-- ops
+block 0 [004011ce-004011d2] in=[] out=[1,2]
+  004011d2:10  (unique, 0x25200, 1) INT_LESS (register, 0x38, 8) , (const, 0x4, 8)
+  004011d2:12   ---  CBRANCH (ram, 0x4011f3, 1) , (unique, 0x25200, 1)
+block 1 [004011f3-004011f8] in=[0] out=[]
+  004011f3:17  (register, 0x0, 8) COPY (const, 0xffffffff, 8)
+  004011f8:20   ---  RETURN (const, 0x0, 8) , (register, 0x0, 8)
+block 2 [004011d4-004011d4] in=[0] out=[6,5,4,3]
+  004011d4:13  (unique, 0x9500, 8) INT_MULT (register, 0x38, 8) , (const, 0x8, 8)
+  004011d4:14  (unique, 0x9700, 8) INT_ADD (unique, 0x9500, 8) , (const, 0x400158, 8)
+  004011d4:15  (unique, 0x23d00, 8) LOAD (const, 0x1b1, 4) , (unique, 0x9700, 8)
+  004011d4:16   ---  BRANCHIND (unique, 0x23d00, 8)
+block 3 [004011ed-004011f2] in=[2] out=[]
+  004011ed:21  (register, 0x0, 8) COPY (const, 0x28, 8)
+  004011f2:24   ---  RETURN (const, 0x0, 8) , (register, 0x0, 8)
+block 4 [004011e7-004011ec] in=[2] out=[]
+  004011e7:25  (register, 0x0, 8) COPY (const, 0x1e, 8)
+  004011ec:28   ---  RETURN (const, 0x0, 8) , (register, 0x0, 8)
+block 5 [004011e1-004011e6] in=[2] out=[]
+  004011e1:29  (register, 0x0, 8) COPY (const, 0x14, 8)
+  004011e6:32   ---  RETURN (const, 0x0, 8) , (register, 0x0, 8)
+block 6 [004011db-004011e0] in=[2] out=[]
+  004011db:33  (register, 0x0, 8) COPY (const, 0xa, 8)
+  004011e0:36   ---  RETURN (const, 0x0, 8) , (register, 0x0, 8)
+
+== COUNTS
+function           instructions  raw_ops  firstpass  normalize  decompile
+tour_entry                    3       14         52          3          3
+tour_add8                     3       14         26          3          3
+tour_add32                    3       15         28          3          3
+tour_mul                      3       11         12          5          9
+tour_load                     2        9         13          6          7
+tour_store                    2        6          7          3          4
+tour_bsf                      2       14         23         13         13
+tour_cmpxchg                  3       22         25          8         10
+tour_rep_stos                 4       17         30          9         11
+tour_cmov                     4       19         21          4          6
+tour_call                     2        6         10          2          2
+tour_callind                  2        7         12          2          2
+tour_switch                  13       37         38         16         11
+tour_syscall                  3        7          8          3          3
+tour_first                    2        4          5          2          2
+tour_second                   2        4          5          2          2
+tour_sum_weights             13       79        116         17         17
+tour_pick                     9       35         69          8          8
+tour_bump                     4        7          8          6          6
+total                        79      327

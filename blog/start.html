@@ -3,75 +3,78 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Build HydIR, open a local x86-64 ELF, and inspect or lift a supported function from the CLI.">
+  <meta name="description" content="Getting started with HydIR: requirements, opening a local x86-64 ELF in the desktop workbench, and inspecting or lifting a supported function from the command-line interface (CLI).">
   <link rel="canonical" href="https://hydir.wiki/start">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="HydIR">
-  <meta property="og:title" content="Start locally — HydIR">
-  <meta property="og:description" content="Build HydIR, open a local x86-64 ELF, and inspect or lift a supported function from the CLI.">
+  <meta property="og:title" content="Getting started — HydIR">
+  <meta property="og:description" content="Getting started with HydIR: requirements, opening a local x86-64 ELF in the desktop workbench, and inspecting or lifting a supported function from the command-line interface (CLI).">
   <meta property="og:url" content="https://hydir.wiki/start">
   <meta property="og:image" content="https://hydir.wiki/assets/hydir-social-preview.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="White HydIR dragon logo on a blue background">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="/vendor/latex.css/style.css">
   <link rel="stylesheet" href="/styles.css">
   <script src="/assets/theme.js"></script>
   <script src="/vendor/prism/prism-core.min.js" defer></script>
   <script src="/vendor/prism/prism-bash.min.js" defer></script>
-  <title>Start locally — HydIR</title>
+  <title>Getting started — HydIR</title>
 </head>
 <body>
-  <a class="skip" href="#content">Skip to content</a>
-  <header class="site-header"><a class="brand" href="/" aria-label="HydIR home"><img src="/assets/hydir-logo.jpg" width="112" height="112" alt="HydIR dragon logo"><span>HydIR</span></a><nav class="site-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/blogs">Articles</a><a href="/guides" aria-current="page">Docs</a><a href="/tools">Tools</a><a href="/features">Features</a></nav><button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false">Dark mode</button></header>
-  <main class="site-main prose" id="content">
-    <p class="eyebrow">Quick start</p>
-    <h1>Start with a local ELF</h1>
-    <p class="lead">Open the checked-in PRISM ELF for a tour of the workbench, or use the smaller <code>max2</code> fixture for a focused CLI walkthrough. Analysis reads the ELF locally; execution comparisons are separate, explicit operations.</p>
-<!-- page-toc --><nav class="doc-toc" aria-label="On this page"><p><strong>On this page</strong></p><ul><li><a href="#prerequisites">Prerequisites</a></li><li><a href="#open-workbench">Open the workbench</a></li><li><a href="#cli-tour">CLI tour</a></li><li><a href="#ghidra-path">Inspect the Ghidra path</a></li><li><a href="#frida-gui">Start a Frida session</a></li><li><a href="#results">Read results and reproduce a comparison</a></li><li><a href="#further-reference">Further reference</a></li></ul></nav><!-- /page-toc -->
-<h2 id="prerequisites">Prerequisites<a class="heading-anchor" href="#prerequisites" aria-label="Link to Prerequisites">#</a></h2>
-    <p>Clone the <a href="https://github.com/Achxy/hydir-2">repository</a> with its submodules. Rust 1.96 is pinned by <code>rust-toolchain.toml</code>, and <code>Cargo.lock</code> fixes Rust dependencies. The managed Ghidra path provisions a pinned container image; developers can use <code>HYDIR_GHIDRA_HOME</code> with a local Ghidra 12.1.4 installation. Native execution comparisons require Linux x86-64.</p>
+<a class="skip" href="#content">Skip to content</a>
+<header class="site-header"><a class="brand" href="/" aria-label="HydIR home"><img src="/assets/hydir-logo.jpg" width="722" height="831" alt="HydIR dragon logo"><span class="brand-name">HydIR</span><span class="brand-tagline">Binary analysis framework</span></a><form class="site-search" role="search" hidden><label for="site-search-input">Search HydIR</label><input id="site-search-input" type="search" autocomplete="off" spellcheck="false" placeholder="Search HydIR"><button type="submit">Search</button><ul id="site-search-results" hidden></ul></form><div class="site-tools"><a href="https://github.com/Achxy/hydir-2">GitHub</a><button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false">Dark mode</button></div></header>
+<div class="site-body">
+<nav class="site-sidebar" aria-label="Site"><div class="portal"><p class="portal-title">Navigation</p><ul><li><a href="/">Main page</a></li><li><a href="/blogs">Articles</a></li><li><a href="/guides">Documentation</a></li><li><a href="/tools">Tools</a></li><li><a href="/features">Features</a></li></ul></div><div class="portal"><p class="portal-title">Learn</p><ul><li><a href="/start" aria-current="page">Getting started</a></li><li><a href="/architecture">Architecture</a></li></ul></div><div class="portal"><p class="portal-title">Contribute</p><ul><li><a href="https://github.com/Achxy/hydir-2">Source code</a></li><li><a href="https://github.com/Achxy/hydir-2/issues">Report an issue</a></li><li><a href="https://github.com/Achxy/hydir-2/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="/#maintainers">Maintainers</a></li></ul></div></nav>
+<main class="site-main prose" id="content">
+    <h1>Getting started</h1>
+<nav class="page-tabs" aria-label="Page"><ul><li class="is-selected" aria-current="page"><a href="/start">Page</a></li><li><a href="https://github.com/Achxy/hydir-2/issues">Discussion</a></li></ul></nav><p class="site-sub">HydIR project documentation</p>
+    <p class="lead">This guide describes a first HydIR session with a local ELF. The checked-in PRISM ELF demonstrates the desktop workbench, and the smaller <code>max2</code> fixture supports a focused command-line interface (CLI) walkthrough. Analysis reads the ELF locally. Execution comparisons are separate, explicit operations.</p>
+<!-- page-toc --><nav class="doc-toc" aria-label="Contents"><p><strong>Contents</strong></p><ol><li><a href="#prerequisites">Requirements</a></li><li><a href="#open-workbench">Desktop workbench</a></li><li><a href="#cli-tour">Command-line interface</a></li><li><a href="#ghidra-path">Ghidra P-code snapshots</a></li><li><a href="#frida-gui">Frida observation</a></li><li><a href="#results">Results and reproduction</a></li><li><a href="#further-reference">See also</a></li></ol></nav><!-- /page-toc -->
+<h2 id="prerequisites">Requirements<a class="heading-anchor" href="#prerequisites" aria-label="Link to Requirements">#</a></h2>
+    <p>HydIR builds from a clone of the <a href="https://github.com/Achxy/hydir-2">repository</a> that includes its submodules. <code>rust-toolchain.toml</code> pins Rust 1.96, and <code>Cargo.lock</code> fixes the Rust dependencies. The managed Ghidra path provisions a pinned container image. Developers can instead set <code>HYDIR_GHIDRA_HOME</code> to a local Ghidra 12.1.4 installation. Native execution comparisons require Linux x86-64.</p>
+    <p>Run <code>doctor</code> to check the local setup before the first analysis.</p>
     <pre><code class="language-bash">cargo run --locked --bin hydirctl -- doctor</code></pre>
-    <p><code>doctor</code> reports the relevant local setup before you begin. You can inspect the checked-in ELF on Windows; native execution and whole-executable rebuild use Linux x86-64.</p>
+    <p>The <code>doctor</code> command reports the state of the relevant local setup. Inspection of the checked-in ELF is supported on Windows. Native execution and whole-executable rebuild use Linux x86-64.</p>
 
-    <h2 id="open-workbench">Open the workbench<a class="heading-anchor" href="#open-workbench" aria-label="Link to Open the workbench">#</a></h2>
+    <h2 id="open-workbench">Desktop workbench<a class="heading-anchor" href="#open-workbench" aria-label="Link to Desktop workbench">#</a></h2>
     <pre><code class="language-bash">cargo run --locked --bin hydir -- \
   --open-local demo/hydir-prism.elf hydir_stage_decision</code></pre>
-    <p>The overview inventories the program and shows pipeline status. Select <code>hydir_stage_decision</code> to inspect a branch, <code>hydir_stage_call_chain</code> for a direct call, or <code>hydir_stage_loop_sum</code> for a loop. Select a function, then use the disassembly and CFG views to orient yourself before opening P-code, IR, or C output.</p>
-    <p class="note">Opening an ELF starts bounded analysis. It does not run the input. A generated C view may still contain opaque operations or unresolved control flow; read its diagnostics and fidelity claim.</p>
+    <p>This command opens the PRISM ELF in the desktop workbench. The overview lists the program inventory and shows the pipeline status. Select <code>hydir_stage_decision</code> to inspect a branch, <code>hydir_stage_call_chain</code> to inspect a direct call, or <code>hydir_stage_loop_sum</code> to inspect a loop. Review the disassembly and CFG views of the selected function before opening the P-code, IR, or C output.</p>
+    <p class="note">Opening an ELF starts bounded analysis. It does not run the input. A generated C view can still contain opaque operations or unresolved control flow. Read the diagnostics and the fidelity claim of each view.</p>
 
-    <h2 id="cli-tour">CLI tour<a class="heading-anchor" href="#cli-tour" aria-label="Link to CLI tour">#</a></h2>
-    <p>Run the native workflow on the same showcase. <code>discover</code> returns function candidates and stable IDs, including entries without usable names. <code>lift</code> requests one IR stage; <code>decompile</code> requests a unit with C views and diagnostics.</p>
+    <h2 id="cli-tour">Command-line interface<a class="heading-anchor" href="#cli-tour" aria-label="Link to Command-line interface">#</a></h2>
+    <p>The CLI runs the native workflow on the same PRISM ELF. The <code>discover</code> command returns function candidates and stable IDs, including entries without usable names. The <code>lift</code> command requests one IR stage. The <code>decompile</code> command requests a unit with C views and diagnostics.</p>
     <pre><code class="language-bash">cargo run --locked --bin hydirctl -- discover demo/hydir-prism.elf
 cargo run --locked --bin hydirctl -- lift demo/hydir-prism.elf \
   --function hydir_stage_decision --ir state
 cargo run --locked --bin hydirctl -- decompile demo/hydir-prism.elf \
   --function hydir_stage_decision --view unit</code></pre>
-    <p>The <a href="/guides#artifact-reference">artifact reference</a> maps each IR to its purpose. The older scalar LLVM compatibility path uses an explicit <code>--assume-u64x2</code> assertion for a restricted function; that prototype is supplied by the analyst.</p>
+    <p>The <a href="/guides#artifact-reference">artifact reference</a> describes the purpose of each IR. The older scalar LLVM compatibility path uses an explicit <code>--assume-u64x2</code> assertion for a restricted function. The analyst supplies that prototype.</p>
 
-    <h2 id="ghidra-path">Inspect the Ghidra path<a class="heading-anchor" href="#ghidra-path" aria-label="Link to Inspect the Ghidra path">#</a></h2>
-    <p>The GUI starts managed Ghidra analysis when opening a local ELF. The CLI can save and verify a raw P-code snapshot bound to the ELF, then report which operations the modeled subset covers.</p>
+    <h2 id="ghidra-path">Ghidra P-code snapshots<a class="heading-anchor" href="#ghidra-path" aria-label="Link to Ghidra P-code snapshots">#</a></h2>
+    <p>The desktop workbench starts managed Ghidra analysis when it opens a local ELF. The CLI saves and verifies a raw P-code snapshot bound to the ELF, then reports which operations the modeled subset covers.</p>
     <pre><code class="language-bash">cargo run --locked -p hydir-cli -- ghidra analyze demo/hydir-prism.elf \
   --output target/prism-ghidra.json --function 0x20137c
 cargo run --locked -p hydir-cli -- ghidra-snapshot verify \
   demo/hydir-prism.elf target/prism-ghidra.json
 cargo run --locked -p hydir-cli -- ghidra-snapshot coverage \
   demo/hydir-prism.elf target/prism-ghidra.json</code></pre>
-    <p>Coverage describes the selected snapshot and modeled operations. It is not a whole-program equivalence result. The <a href="/architecture">architecture guide</a> shows how this Ghidra lane relates to native IR and output generation.</p>
+    <p>Coverage describes the selected snapshot and the modeled operations. It is not a whole-program equivalence result. The <a href="/architecture">architecture guide</a> describes how the Ghidra path relates to native IR and output generation.</p>
 
-    <h2 id="frida-gui">Start a Frida session<a class="heading-anchor" href="#frida-gui" aria-label="Link to Start a Frida session">#</a></h2><p>Open an argv- or file-driven local ELF, select an analyzed function, and choose <strong>Frida → Session</strong>. Enter one argument per line and select <strong>Observe selected function</strong> after readiness checks complete. An InputSpec file is optional for custom limits and file inputs. Events open after a successful observation.</p><p>For the Windows release, install WSL2 separately, retain the bundled <code>workers/frida</code> files, and use <strong>Recheck runtime → Install packaged worker</strong>. A source checkout needs a generated worker bundle. See the <a href="/guides#frida-observation">Frida setup guide</a>.</p><p class="note">The interactive PRISM demo needs stdin, which Frida currently rejects. Use it for static analysis and choose an argv/file fixture for observation. Native replay and GDB capture have separate Linux requirements.</p>
+    <h2 id="frida-gui">Frida observation<a class="heading-anchor" href="#frida-gui" aria-label="Link to Frida observation">#</a></h2><p>Frida observation requires a local ELF that takes its input from argv or from files. Open the ELF, select an analyzed function, and choose <strong>Frida → Session</strong>. Enter one argument per line. After the readiness checks complete, select <strong>Observe selected function</strong>. An InputSpec file is optional and supplies custom limits and file inputs. The Events view opens after a successful observation.</p><p>The Windows release requires a separate WSL2 installation. Keep the bundled <code>workers/frida</code> files, then use <strong>Recheck runtime → Install packaged worker</strong>. A source checkout requires a generated worker bundle. For details, see the <a href="/guides#frida-observation">Frida setup guide</a>.</p><p class="note">The interactive PRISM demo requires stdin, and Frida currently rejects stdin input. Use the PRISM demo for static analysis, and select a fixture that takes argv or file input for observation. Native replay and GDB capture have separate Linux requirements.</p>
 
-    <h2 id="results">Read results and reproduce a comparison<a class="heading-anchor" href="#results" aria-label="Link to Read results and reproduce a comparison">#</a></h2>
-    <p>Read the source location, diagnostics, and coverage with each artifact. A successful import can be followed by a stopped lift when an operation, memory effect, or control target is outside the supported model. HydIR records that boundary rather than silently treating it as recovered.</p>
-    <p>For a reproducible first run on Linux x86-64, use the checked-in demo scripts. They build controlled inputs, save artifacts under <code>target/</code>, and compare finite cases with native execution.</p>
+    <h2 id="results">Results and reproduction<a class="heading-anchor" href="#results" aria-label="Link to Results and reproduction">#</a></h2>
+    <p>Each artifact carries a source location, diagnostics, and coverage. Read all three with the artifact. A lift can stop after a successful import when an operation, a memory effect, or a control target is outside the supported model. HydIR records that boundary and does not treat it as recovered.</p>
+    <p>The checked-in demo scripts provide a reproducible first run on Linux x86-64. The scripts build controlled inputs, save artifacts under <code>target/</code>, and compare finite cases with native execution.</p>
     <pre><code class="language-bash">bash scripts/demo-local.sh
 bash scripts/demo-corpus.sh</code></pre>
-    <p>The validation path executes its original fixture and requires <code>--trusted-fixture</code>. Use these scripts only with the repository's trusted samples. The <a href="/articles/graphs-to-code">compiler theory article</a> explains how HydIR represents function control flow.</p>
+    <p>The validation path executes its original fixture and requires <code>--trusted-fixture</code>. Use these scripts only with the trusted samples in the repository. The <a href="/articles/graphs-to-code">compiler theory article</a> explains how HydIR represents function control flow.</p>
 
-    <h2 id="further-reference">Further reference<a class="heading-anchor" href="#further-reference" aria-label="Link to Further reference">#</a></h2>
-    <p>Continue with the <a href="/guides">guide map</a>, the <a href="/docs/first-run">detailed first-run guide</a>, or the <a href="/docs/python-sdk">Python SDK reference</a> for local and authenticated service clients.</p>
+    <h2 id="further-reference">See also<a class="heading-anchor" href="#further-reference" aria-label="Link to See also">#</a></h2>
+    <p>Further information is available in the <a href="/guides">documentation index</a>, the <a href="/docs/first-run">detailed first-run guide</a>, and the <a href="/docs/python-sdk">Python SDK reference</a> for local and authenticated service clients.</p>
   </main>
-  <footer class="site-footer"><p><a href="/">HydIR</a> · <a href="https://github.com/Achxy/hydir-2">GitHub</a> · <a href="/#maintainers">Maintainers</a> · <a href="https://github.com/Achxy/hydir-2/blob/main/blog/start.html">Edit this page</a> · <a href="https://github.com/Achxy/hydir-2/blob/main/LICENSE">AGPL-3.0-only</a></p></footer>
+</div>
+<footer class="site-footer"><div class="footer-copy"><p>HydIR is open-source software licensed under the <a href="https://github.com/Achxy/hydir-2/blob/main/LICENSE">GNU Affero General Public License v3.0</a>. See the repository for license notices and contribution guidelines.</p><ul><li><a href="https://github.com/Achxy/hydir-2">Source code</a></li><li><a href="https://github.com/Achxy/hydir-2/issues">Report an issue</a></li><li><a href="https://github.com/Achxy/hydir-2/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="/#maintainers">Maintainers</a></li></ul></div><a class="footer-brand" href="/" aria-label="HydIR home"><img src="/assets/hydir-logo.jpg" width="722" height="831" alt="HydIR dragon logo"></a></footer>
 </body>
 </html>

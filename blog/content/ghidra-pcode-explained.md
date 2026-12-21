@@ -1,26 +1,16 @@
-An instruction such as `test %rsi, %rdi` looks small in assembly. Underneath, it computes a bitwise result, sets several flags, and gives a later branch a condition to read. A decompiler eventually turns the sequence into something like `(a & b) != 0`. **P-code is the representation Ghidra uses between those two views.** It gives the effects of an instruction as a sequence of simpler operations over registers, memory, constants, and temporary values.
+The x86-64 instruction `test %rsi, %rdi` computes a bitwise result, sets several flags, and supplies the condition that a later branch reads. A decompiler reduces the sequence to an expression such as `(a & b) != 0`. **P-code is the representation that Ghidra uses between the assembly view and the decompiler view.** P-code expresses the effects of an instruction as a sequence of simpler operations over registers, memory, constants, and temporary values.
 
-This article is a field guide to reading that representation. We will unpack varnodes, address spaces, widths, memory operations, branches, calls, and the distinction between raw and high P-code. A real x86-64 function gives us an example with actual addresses and operations. Near the end, we will see why these details matter when another tool, including HydIR, consumes Ghidra's output.
+This article describes how to read P-code. It covers varnodes, address spaces, widths, memory operations, branches, calls, and the distinction between raw P-code and high P-code. Listings from two x86-64 ELF fixtures show actual addresses and operations. The final sections describe why these details matter when another tool, including HydIR, consumes Ghidra's output.
 
-The best reference while reading is Ghidra's own [SLEIGH manual](https://ghidra.re/ghidra_docs/languages/html/sleigh.html), [P-code operation reference](https://ghidra.re/ghidra_docs/languages/html/pcodedescription.html), and [additional operation reference](https://ghidra.re/ghidra_docs/languages/html/additionalpcode.html). The manual defines the model; the operation pages settle questions that a printed line of P-code often leaves ambiguous.
+The primary references are Ghidra's own [SLEIGH manual](https://ghidra.re/ghidra_docs/languages/html/sleigh.html), [P-code operation reference](https://ghidra.re/ghidra_docs/languages/html/pcodedescription.html), and [additional operation reference](https://ghidra.re/ghidra_docs/languages/html/additionalpcode.html). The manual defines the model. The operation pages resolve questions that a printed line of P-code leaves ambiguous.
 
-<nav class="lesson-map" aria-label="Visual lessons in this article">
-<strong>Learn by changing one thing at a time</strong>
-<ol>
-<li><a href="#pcode-register-map">Register bytes</a><span>See which storage views overlap.</span></li>
-<li><a href="#pcode-test-lab">Nine raw operations</a><span>Step from inputs to flags and branch.</span></li>
-<li><a href="#pcode-load-lab">Memory load</a><span>Remove one byte and watch certainty disappear.</span></li>
-<li><a href="#pcode-phi-lab">SSA merge</a><span>Choose the predecessor that supplies a value.</span></li>
-</ol>
-</nav>
+## Purpose of P-code
 
-## Why Ghidra has P-code
+Ghidra analyzes many instruction sets. The bytes of an x86-64 `TEST`, an ARM comparison, and a MIPS branch differ, but the analyses behind decompilation require the same facts in each case: the bytes of state that an instruction reads, the bytes that it writes, the value that reaches a comparison, and the possible destinations of control flow.
 
-Ghidra needs to analyze many instruction sets. The bytes for an x86-64 `TEST`, an ARM comparison, and a MIPS branch differ, but the analyses behind decompilation repeatedly ask similar questions: Which bytes of state were read? Which were written? What value reaches this comparison? Where can control flow go?
+[SLEIGH](https://ghidra.re/ghidra_docs/languages/html/sleigh.html) is Ghidra's processor-description language. A processor specification describes instruction decoding, assembly display, and the translation of instructions into P-code. P-code is a register-transfer language with a comparatively small operation vocabulary. Its operations state, for example, "copy these bytes", "add two values of this width", "load from this address space", or "branch if this one-byte condition is nonzero". An architecture supplies its register layout and instruction translations. The analyses then operate on P-code and do not handle each machine opcode separately.
 
-[SLEIGH](https://ghidra.re/ghidra_docs/languages/html/sleigh.html) is Ghidra's processor-description language. A processor specification describes instruction decoding, assembly display, and the translation of instructions into P-code. P-code is a register-transfer language with a comparatively small operation vocabulary. It can say “copy these bytes,” “add two values of this width,” “load from this address space,” or “branch if this one-byte condition is nonzero.” An architecture supplies its register layout and instruction translations. The analyses can then work on P-code instead of learning every machine opcode separately.
-
-That does not make P-code “portable assembly” in the sense of a complete standalone program. It describes operations over state that has to exist somewhere. A P-code emulator still needs memory bytes, register values, address-space definitions, and behavior for operations whose effects are external or deliberately abstracted. We will return to those boundaries.
+P-code is not portable assembly in the sense of a complete standalone program. It describes operations over state that must be supplied. A P-code emulator still requires memory bytes, register values, address-space definitions, and behavior for operations whose effects are external or deliberately abstracted. The section [Limits of the P-code model](#limits-of-the-p-code-model) describes these requirements.
 
 <figure>
 <div class="diagram">
@@ -45,16 +35,16 @@ That does not make P-code “portable assembly” in the sense of a complete sta
 </g>
 </svg>
 </div>
-<figcaption>Raw P-code expresses instruction behavior. High P-code is a decompiler product with value and type analysis folded in.</figcaption>
+<figcaption>Raw P-code expresses instruction behavior. High P-code is a decompiler product that incorporates value and type analysis.</figcaption>
 </figure>
 
-The split in that diagram explains a common misunderstanding. People say “Ghidra's P-code” while referring to either the operations attached directly to instructions or the later, optimized operations inside a decompiled function. They are related, but they answer different questions.
+The diagram separates two forms that are both commonly called "Ghidra P-code": the operations attached directly to instructions, and the later, optimized operations inside a decompiled function. The two forms are related, but they answer different questions.
 
-## The three ingredients: spaces, varnodes, operations
+## Address spaces, varnodes, and operations
 
-Ghidra's model begins with an **address space**: a named, indexed collection of storage units. A typical language specification has `ram` for main memory and `register` for processor registers. The SLEIGH compiler also supplies a `unique` space for temporary values and a `const` space for literal operands. A processor may define more spaces. A space has an address size and, for some architectures, an addressable unit larger than one byte. These details come from the selected language, not from the spelling of the P-code opcode. [Ghidra's SLEIGH introduction](https://ghidra.re/ghidra_docs/languages/html/sleigh.html) lays out this model.
+Ghidra's model begins with the **address space**, a named, indexed collection of storage units. A typical language specification has `ram` for main memory and `register` for processor registers. The SLEIGH compiler also supplies a `unique` space for temporary values and a `const` space for literal operands. A processor can define more spaces. A space has an address size and, for some architectures, an addressable unit larger than one byte. These details come from the selected language, not from the spelling of the P-code opcode. [Ghidra's SLEIGH introduction](https://ghidra.re/ghidra_docs/languages/html/sleigh.html) describes this model.
 
-A **varnode** is a region within a space: `(space, offset, size)`. The size is in bytes. For example:
+A **varnode** is a region within a space, written `(space, offset, size)`. The size is in bytes. The following lines show one illustrative varnode in each space:
 
 ~~~text
 (register, 0x38, 8)   eight bytes beginning at register offset 0x38
@@ -63,12 +53,12 @@ A **varnode** is a region within a space: `(space, offset, size)`. The size is i
 (ram,      0x2013d6, 8) an eight-byte region of RAM
 ~~~
 
-The `const` case is special: its offset supplies the **value** of the literal. `(const, 0xff, 8)` does not ask an emulator to read eight bytes from address `0xff`. Conversely, a `ram` varnode names storage at a RAM address; it does not automatically mean “the constant numeric value of this address.” Confusing an address with the bytes stored there is one of the fastest ways to misread a P-code listing.
+The `const` space is a special case. The offset of a `const` varnode supplies the **value** of the literal. `(const, 0xff, 8)` does not direct an emulator to read eight bytes from address `0xff`. Conversely, a `ram` varnode names storage at a RAM address. It does not denote the numeric value of that address. Confusion between an address and the bytes stored at that address is a common cause of misread P-code listings.
 
-Varnodes are **typeless storage**. They do not inherently say “signed integer,” “pointer,” or “C struct.” The operation using the bytes supplies an interpretation. `INT_LESS` compares unsigned values; `INT_SLESS` compares signed values. Both may read the same two varnodes. Ghidra's [SLEIGH manual](https://ghidra.re/ghidra_docs/languages/html/sleigh.html) also allows varnodes to overlap. In a typical x86-64 Ghidra register layout, the eight-byte `RAX`, four-byte `EAX`, and one-byte `AL` views all begin at register offset zero. A write to the low byte changes one of the bytes seen through the wider view. If a machine instruction also clears the upper half of `RAX` when writing `EAX`, its P-code must express that behavior; overlap alone does not invent the clearing. These are views of storage, not three independent source variables.
+Varnodes are **typeless storage**. A varnode does not state "signed integer", "pointer", or "C struct". The operation that uses the bytes supplies the interpretation. `INT_LESS` compares unsigned values, and `INT_SLESS` compares signed values. Both can read the same two varnodes. Ghidra's [SLEIGH manual](https://ghidra.re/ghidra_docs/languages/html/sleigh.html) also allows varnodes to overlap. In a typical x86-64 Ghidra register layout, the eight-byte `RAX`, four-byte `EAX`, and one-byte `AL` views all begin at register offset zero. A write to the low byte changes one of the bytes seen through the wider view. If a machine instruction also clears the upper half of `RAX` when it writes `EAX`, its P-code must express that behavior. Overlap alone does not produce the clearing. The three names are views of the same storage, not three independent source variables.
 
 <figure class="pcode-visual" id="pcode-register-map">
-<figcaption><strong>One register space, several windows.</strong> The columns run from the most significant byte at left to the least significant byte at right. Each bar covers the bytes named by that register view.</figcaption>
+<figcaption><strong>Overlapping views of one register.</strong> The columns run from the most significant byte on the left to the least significant byte on the right. Each bar covers the bytes named by that register view. The bottom row shows the bytes of <code>RAX = 0x1122334455667788</code>.</figcaption>
 <div class="register-ranges" tabindex="0" aria-label="Overlapping x86-64 register byte ranges">
 <div class="register-track"><span class="register-track-label">offset</span><span>+7</span><span>+6</span><span>+5</span><span>+4</span><span>+3</span><span>+2</span><span>+1</span><span>+0</span></div>
 <div class="register-track"><span class="register-track-label">RAX</span><span class="register-range range-rax">eight bytes</span></div>
@@ -76,34 +66,26 @@ Varnodes are **typeless storage**. They do not inherently say “signed integer,
 <div class="register-track"><span class="register-track-label">AX</span><span class="register-range range-ax">low two</span></div>
 <div class="register-track"><span class="register-track-label">AH</span><span class="register-range range-ah">+1</span></div>
 <div class="register-track"><span class="register-track-label">AL</span><span class="register-range range-al">+0</span></div>
-<div class="register-track register-byte-values"><span class="register-track-label">bytes</span><output data-register-byte="7">11</output><output data-register-byte="6">22</output><output data-register-byte="5">33</output><output data-register-byte="4">44</output><output data-register-byte="3">55</output><output data-register-byte="2">66</output><output data-register-byte="1">77</output><output data-register-byte="0">88</output></div>
+<div class="register-track register-byte-values"><span class="register-track-label">bytes</span><span>11</span><span>22</span><span>33</span><span>44</span><span>55</span><span>66</span><span>77</span><span>88</span></div>
 </div>
-<div class="lab-presets" id="pcode-register-controls" hidden>
-<button type="button" data-register-case="initial" aria-pressed="true">Initial RAX</button>
-<button type="button" data-register-case="al" aria-pressed="false">Write AL = aa</button>
-<button type="button" data-register-case="ah" aria-pressed="false">Write AH = bb</button>
-<button type="button" data-register-case="eax" aria-pressed="false">Write EAX = 12345678</button>
-</div>
-<p id="pcode-register-result" aria-live="polite"><code>RAX = 0x1122334455667788</code>. Select a write to see which bytes it changes.</p>
-<p class="visual-legend">A filled byte was written by the selected view. An outlined byte was cleared by the x86-64 32-bit register-write rule.</p>
 </figure>
 
-Try to predict the `AH` case before selecting it: byte `+1` changes, but `AL` at `+0` does not. The `EAX` case makes a different point. Writing a 32-bit x86-64 general-purpose register also clears its upper 32 bits. The four low bytes and the four cleared bytes have different reasons for changing. A varnode overlap check explains the first part; the instruction semantics explain the second. AMD's [architecture manual, section 3.4.5](https://docs.amd.com/api/khub/documents/sfvvekC9mDflu6vd3R0NXA/content), specifies the extension rule for 32-bit results and the preserved high bits for 8- and 16-bit results.
+A write to `AH` changes byte `+1` and leaves `AL` at `+0` unchanged. A write to `EAX` differs. A write to a 32-bit x86-64 general-purpose register also clears the upper 32 bits of the register. The four low bytes and the four cleared bytes change for different reasons. The varnode overlap accounts for the low bytes. The instruction semantics account for the cleared bytes. AMD's [architecture manual, section 3.4.5](https://docs.amd.com/api/khub/documents/sfvvekC9mDflu6vd3R0NXA/content), specifies the extension rule for 32-bit results and the preserved high bits for 8- and 16-bit results.
 
-Finally, a **P-code operation** has an opcode, zero or more input varnodes, and sometimes one output varnode. It can read and write those values, or change control flow. The [`PcodeOp` API](https://ghidra.re/ghidra_docs/api/ghidra/program/model/pcode/PcodeOp.html) represents that shape directly. One machine instruction can generate many operations because its behavior may include intermediate calculations, flags, memory effects, and a transfer of control.
+A **P-code operation** has an opcode, zero or more input varnodes, and at most one output varnode. An operation reads and writes those values or changes control flow. The [`PcodeOp` API](https://ghidra.re/ghidra_docs/api/ghidra/program/model/pcode/PcodeOp.html) represents that shape directly. One machine instruction can generate many operations because its behavior can include intermediate calculations, flags, memory effects, and a transfer of control.
 
-| Space | How to read a varnode there | Common trap |
+| Space | Meaning of a varnode in the space | Common error |
 | --- | --- | --- |
 | `const` | The offset encodes a literal value | Treating it as memory to dereference |
 | `register` | Bytes in Ghidra's processor register layout | Assuming two overlapping register views are separate |
 | `unique` | Temporary storage used while expressing semantics | Assuming a numeric unique offset is a process address |
 | `ram` | Bytes in the named memory space | Treating its address as its contents |
 
-In raw instruction translation, `unique` values are useful scratch space. A SLEIGH author can write a local temporary, and the compiler can allocate its storage in the unique space. [Spinsel's small processor-module walkthrough](https://spinsel.dev/2020/06/17/ghidra-brainfuck-processor-2.html) shows this in a compact setting: a SLEIGH local turns into a unique-space varnode, with `COPY` and `INT_ADD` operations updating it. This is easier to see in a tiny instruction set before approaching x86 flags.
+In raw instruction translation, the `unique` space holds temporary values. A SLEIGH author can declare a local temporary, and the compiler allocates its storage in the `unique` space. [Spinsel's small processor-module walkthrough](https://spinsel.dev/2020/06/17/ghidra-brainfuck-processor-2.html) shows the mechanism in a small instruction set. A SLEIGH local becomes a unique-space varnode, and `COPY` and `INT_ADD` operations update it. The mechanism is easier to follow there than in an x86 flag translation.
 
-### Give the triple a precise meaning
+### Formal definition of a varnode
 
-Let a varnode be $v=(s,o,n)$: space $s$, offset $o$, and size $n$ bytes. For an ordinary storage space, reading it means taking bytes $o$ through $o+n-1$ from that space's state. Two varnodes overlap when they name the same space and their byte ranges intersect:
+Let a varnode be $v=(s,o,n)$ with space $s$, offset $o$, and size $n$ bytes. For an ordinary storage space, a read of $v$ takes bytes $o$ through $o+n-1$ from the state of that space. Two varnodes overlap when they name the same space and their byte ranges intersect:
 
 $$ {#varnode-overlap}
 \operatorname{overlap}(v_1,v_2)
@@ -111,13 +93,13 @@ $$ {#varnode-overlap}
 \max(o_1,o_2)<\min(o_1+n_1,o_2+n_2).
 $$
 
-That formula explains why `RAX`, `EAX`, and `AL` cannot be modeled as unrelated variables. It also tells us what a partial write changes: exactly the bytes selected by its output varnode, plus any other writes explicitly present in the translated instruction. Endianness determines how a multi-byte value is assembled from those bytes. For example, four little-endian bytes `78 56 34 12` represent the integer `0x12345678`; the same bytes interpreted big-endian represent `0x78563412`. The space's endianness, not the spelling of `INT_ADD`, chooses the encoding. [Ghidra's P-code reference](https://ghidra.re/ghidra_docs/languages/html/pcoderef.html) defines that relationship.
+The formula shows why `RAX`, `EAX`, and `AL` cannot be modeled as unrelated variables. A partial write changes exactly the bytes selected by its output varnode, plus any other writes explicitly present in the translated instruction. Endianness determines how a multi-byte value is assembled from those bytes. For example, the four little-endian bytes `78 56 34 12` represent the integer `0x12345678`. The same bytes interpreted as big-endian represent `0x78563412`. The endianness of the space, not the spelling of `INT_ADD`, selects the encoding. [Ghidra's P-code reference](https://ghidra.re/ghidra_docs/languages/html/pcoderef.html) defines that relationship.
 
-`const` needs its own rule. Its offset is the literal, so `(const, 0xff, 1)` yields `0xff`. It does not read $M_{\mathrm{const}}[0xff]$. This distinction matters again for branch destinations, where a constant-space varnode has a special instruction-local meaning.
+The `const` space has its own rule. Its offset is the literal, so `(const, 0xff, 1)` yields `0xff`. It does not read $M_{\mathrm{const}}[0xff]$. The same distinction applies to branch destinations, where a constant-space varnode has an instruction-local meaning.
 
-### Why a SLEIGH local becomes a unique varnode
+### SLEIGH locals and unique varnodes
 
-Take the semantic body of a toy swap instruction:
+The following fragment is the semantic body of a hypothetical swap instruction:
 
 ~~~c
 local tmp:4 = r1;
@@ -125,7 +107,7 @@ r1 = r2;
 r2 = tmp;
 ~~~
 
-This follows the temporary-variable pattern in Ghidra's [SLEIGH constructor documentation](https://ghidra.re/ghidra_docs/languages/html/sleigh_constructors.html); it is a semantic fragment, not a complete processor specification. The temporary preserves the old value of `r1` before `r1` is overwritten. A simplified raw translation is:
+The fragment follows the temporary-variable pattern in Ghidra's [SLEIGH constructor documentation](https://ghidra.re/ghidra_docs/languages/html/sleigh_constructors.html). It is a semantic fragment, not a complete processor specification. The temporary preserves the old value of `r1` before `r1` is overwritten. The following raw translation is illustrative and is not Ghidra output:
 
 ~~~text
 unique[tmp:4] = COPY register[r1:4]
@@ -133,26 +115,71 @@ register[r1:4] = COPY register[r2:4]
 register[r2:4] = COPY unique[tmp:4]
 ~~~
 
-Predict the result if the first operation were deleted. The last `COPY` would have no saved original `r1` to read. The `unique` space exists because the description of one machine instruction sometimes needs scratch values that are neither architectural registers nor process RAM. It is best understood as translation-time temporary storage, not as an address you can find in the executable's memory map.
+Without the first operation, the last `COPY` has no saved original value of `r1` to read. The `unique` space exists because the description of one machine instruction can require temporary values that are neither architectural registers nor process RAM. A unique-space varnode is translation-time temporary storage. It is not an address in the memory map of the executable.
 
-## Widths are part of the meaning
+## Operand widths
 
-P-code's byte sizes are semantic, not decoration. An `INT_ADD` with two four-byte inputs and a four-byte output computes modulo `2^32`. The corresponding eight-byte operation computes modulo `2^64`. Neither operation silently keeps a ninth byte or sets a processor flag. The [operation reference](https://ghidra.re/ghidra_docs/languages/html/pcodedescription.html) defines separate operations such as `INT_CARRY` and `INT_SCARRY` for unsigned carry and signed overflow.
+The byte sizes in P-code are part of the semantics. An `INT_ADD` with two four-byte inputs and a four-byte output computes modulo `2^32`. The corresponding eight-byte operation computes modulo `2^64`. Neither operation keeps a ninth byte or sets a processor flag. The [operation reference](https://ghidra.re/ghidra_docs/languages/html/pcodedescription.html) defines separate operations such as `INT_CARRY` and `INT_SCARRY` for unsigned carry and signed overflow.
 
-Here is a simplified illustration:
+The following listing is the instruction `ADD AL,SIL` of the function `tour_add8`. It is verbatim output of Ghidra 12.2 for the fixture `pcode-tour.elf`, which the section [Reproduction of the listings](#reproduction-of-the-listings) describes. Each operation occupies two lines. The first line is Ghidra's Listing format, in which `$U58300:1` is a one-byte `unique` varnode and `0:1` is a one-byte constant. The second line is the `(space, offset, size)` form, in which `---` marks an operation without an output varnode.
 
 ~~~text
-out:1 = INT_ADD const[0xff:1], const[0x01:1]   ; out becomes 0x00
-cf:1  = INT_CARRY const[0xff:1], const[0x01:1] ; cf becomes true
+0040118b: 40 00 f0  ADD AL,SIL
+  #0   CF = INT_CARRY AL, SIL
+       (register, 0x200, 1) INT_CARRY (register, 0x0, 1) , (register, 0x30, 1)
+  #1   OF = INT_SCARRY AL, SIL
+       (register, 0x20b, 1) INT_SCARRY (register, 0x0, 1) , (register, 0x30, 1)
+  #2   AL = INT_ADD AL, SIL
+       (register, 0x0, 1) INT_ADD (register, 0x0, 1) , (register, 0x30, 1)
+  #3   SF = INT_SLESS AL, 0:1
+       (register, 0x207, 1) INT_SLESS (register, 0x0, 1) , (const, 0x0, 1)
+  #4   ZF = INT_EQUAL AL, 0:1
+       (register, 0x206, 1) INT_EQUAL (register, 0x0, 1) , (const, 0x0, 1)
+  #5   $U58300:1 = INT_AND AL, 0xff:1
+       (unique, 0x58300, 1) INT_AND (register, 0x0, 1) , (const, 0xff, 1)
+  #6   $U58400:1 = POPCOUNT $U58300:1
+       (unique, 0x58400, 1) POPCOUNT (unique, 0x58300, 1)
+  #7   $U58500:1 = INT_AND $U58400:1, 1:1
+       (unique, 0x58500, 1) INT_AND (unique, 0x58400, 1) , (const, 0x1, 1)
+  #8   PF = INT_EQUAL $U58500:1, 0:1
+       (register, 0x202, 1) INT_EQUAL (unique, 0x58500, 1) , (const, 0x0, 1)
 ~~~
 
-The notation above is explanatory, rather than a byte-for-byte dump from Ghidra. The point is that the one-byte result wraps, while carry is a distinct value. When you see an `INT_ZEXT` or `INT_SEXT`, it is also a real semantic step: one fills new high bits with zero; the other repeats the sign bit. `SUBPIECE` drops a specified number of least-significant bytes, and `PIECE` concatenates high and low parts. These operations explain how a language can express register slices and multiword results without inventing new opcodes for each architecture.
+With `AL = 0xff` and `SIL = 0x01`, operation `#0` sets `CF` to 1 because the unsigned sum does not fit in one byte. Operation `#1` sets `OF` to 0 because the signed sum $-1+1=0$ fits in one byte. Both operations read `AL` before operation `#2` replaces it with the wrapped result `0x00`. Operations `#3` and `#4` set `SF` to 0 and `ZF` to 1. Operations `#5` through `#8` count the one bits of the result, find none, and set `PF` to 1. The carry is a separate one-byte value, not a ninth bit of the result. The only write to the storage of `RAX` is the one-byte output `(register, 0x0, 1)`, so the seven higher bytes of `RAX` keep their values.
 
-The same discipline applies to shifts and comparisons. `INT_RIGHT` is logical right shift; `INT_SRIGHT` is arithmetic right shift. `INT_LESS` and `INT_SLESS` disagree whenever the signed bit changes the ordering. An analyzer that translates every right shift to the same host-language operator, or every comparison to a signed comparison, will produce plausible-looking but incorrect results. The exact width and opcode matter more than the name an analyst assigns to the variable.
+The 32-bit instruction `ADD EAX,ESI` of `tour_add32` has four-byte operands and one additional operation:
 
-Floating-point operations form their own family, including `FLOAT_ADD`, `FLOAT_EQUAL`, conversions, and NaN tests. Their presence does not let a consumer assume that ordinary integer operations are floating-point because a type hint says `double`. Raw P-code works at the operation level; later type recovery is another layer.
+~~~text
+00401191: 01 f0  ADD EAX,ESI
+  #0   CF = INT_CARRY EAX, ESI
+       (register, 0x200, 1) INT_CARRY (register, 0x0, 4) , (register, 0x30, 4)
+  #1   OF = INT_SCARRY EAX, ESI
+       (register, 0x20b, 1) INT_SCARRY (register, 0x0, 4) , (register, 0x30, 4)
+  #2   EAX = INT_ADD EAX, ESI
+       (register, 0x0, 4) INT_ADD (register, 0x0, 4) , (register, 0x30, 4)
+  #3   RAX = INT_ZEXT EAX
+       (register, 0x0, 8) INT_ZEXT (register, 0x0, 4)
+  #4   SF = INT_SLESS EAX, 0:4
+       (register, 0x207, 1) INT_SLESS (register, 0x0, 4) , (const, 0x0, 4)
+  #5   ZF = INT_EQUAL EAX, 0:4
+       (register, 0x206, 1) INT_EQUAL (register, 0x0, 4) , (const, 0x0, 4)
+  #6   $U58300:4 = INT_AND EAX, 0xff:4
+       (unique, 0x58300, 4) INT_AND (register, 0x0, 4) , (const, 0xff, 4)
+  #7   $U58400:1 = POPCOUNT $U58300:4
+       (unique, 0x58400, 1) POPCOUNT (unique, 0x58300, 4)
+  #8   $U58500:1 = INT_AND $U58400:1, 1:1
+       (unique, 0x58500, 1) INT_AND (unique, 0x58400, 1) , (const, 0x1, 1)
+  #9   PF = INT_EQUAL $U58500:1, 0:1
+       (register, 0x202, 1) INT_EQUAL (unique, 0x58500, 1) , (const, 0x0, 1)
+~~~
 
-Here is a small executable model for the integer rules. Python's integers do not overflow, so the mask is the step that gives a P-code operation its selected width. Run this fragment with `python pcode_widths.py`:
+Operation `#3` is an explicit `INT_ZEXT` from the four-byte `(register, 0x0, 4)` to the eight-byte `(register, 0x0, 8)`. This operation is the source of the four cleared bytes in the `EAX` case of the [register figure](#pcode-register-map). The eight-bit instruction has no corresponding operation. `INT_ZEXT` fills the new high bits with zero, and `INT_SEXT` repeats the sign bit. Each extension is a semantic step of the translation.
+
+The same rule applies to shifts and comparisons. `INT_RIGHT` is a logical right shift, and `INT_SRIGHT` is an arithmetic right shift. `INT_LESS` and `INT_SLESS` disagree whenever the sign bit changes the ordering. An analyzer that translates every right shift to the same host-language operator, or every comparison to a signed comparison, produces incorrect results that appear plausible. The width and the opcode determine the result. The name that an analyst assigns to a variable does not.
+
+Floating-point operations form a separate family that includes `FLOAT_ADD`, `FLOAT_EQUAL`, conversions, and NaN tests. A type hint of `double` does not make an integer operation a floating-point operation. Raw P-code is defined at the operation level. Type recovery is a later, separate stage.
+
+The following Python fragment is an executable model of the integer rules. Python integers do not overflow, so the mask is the step that gives each operation its width. Run the fragment with `python pcode_widths.py`:
 
 ~~~python
 def mask(nbytes):
@@ -179,20 +206,35 @@ assert int_less(0xff, 1, 1) == 0
 assert int_sless(0xff, 1, 1) == 1
 ~~~
 
-The final two assertions use identical input bits. Under unsigned comparison, `0xff` is $255$; under signed eight-bit comparison, it is $-1$. The code is a teaching model for these opcodes, not a complete emulator. It deliberately leaves out memory, float formats, exceptional cases, and the architecture's instruction sequencing. The test makes one point hard to miss: **the varnode's bytes do not carry a permanent signedness tag**. The operation decides how to read them.
+The first assertion is the `INT_ADD` of the `ADD AL,SIL` case above. The final two assertions use identical input bits. Under unsigned comparison, `0xff` is $255$. Under signed eight-bit comparison, it is $-1$. The code is a model of these opcodes for explanation, not a complete emulator. It omits memory, float formats, exceptional cases, and the instruction sequencing of the architecture. **The bytes of a varnode do not carry a permanent signedness tag.** The operation determines how the bytes are read.
 
-Here is another small decoding exercise. `SUBPIECE` takes its second input as a *byte count* to discard from the low end; `PIECE` takes a high part followed by a low part. These two lines select and then rebuild bytes, with no C type involved:
+`SUBPIECE` and `PIECE` select and combine bytes without reference to a C type. `SUBPIECE` takes its second input as a **byte count** to discard from the least-significant end. `PIECE` concatenates two inputs, with the most-significant part first and the least-significant part second. The instruction `MUL RSI` of `tour_mul` applies `SUBPIECE` to a 16-byte product:
 
 ~~~text
-hi:2 = SUBPIECE const[0x12345678:4], const[2:4]  ; hi = 0x1234
-whole:4 = PIECE hi:2, const[0xabcd:2]            ; whole = 0x1234abcd
+00401197: 48 f7 e6  MUL RSI
+  #0   $Ua5e00:16 = INT_ZEXT RAX
+       (unique, 0xa5e00, 16) INT_ZEXT (register, 0x0, 8)
+  #1   $Ua5f00:16 = INT_ZEXT RSI
+       (unique, 0xa5f00, 16) INT_ZEXT (register, 0x30, 8)
+  #2   $Ua6100:16 = INT_MULT $Ua5e00:16, $Ua5f00:16
+       (unique, 0xa6100, 16) INT_MULT (unique, 0xa5e00, 16) , (unique, 0xa5f00, 16)
+  #3   RDX = SUBPIECE $Ua6100:16, 8:4
+       (register, 0x10, 8) SUBPIECE (unique, 0xa6100, 16) , (const, 0x8, 4)
+  #4   RAX = SUBPIECE $Ua6100:16, 0:4
+       (register, 0x0, 8) SUBPIECE (unique, 0xa6100, 16) , (const, 0x0, 4)
+  #5   CF = INT_NOTEQUAL RDX, 0:8
+       (register, 0x200, 1) INT_NOTEQUAL (register, 0x10, 8) , (const, 0x0, 8)
+  #6   OF = COPY CF
+       (register, 0x20b, 1) COPY (register, 0x200, 1)
 ~~~
 
-The tempting mistake is to read `SUBPIECE(..., 2)` as “take two bytes starting from the left.” It actually drops **two least-significant bytes**. This matters when a processor splits a wide register into smaller operations: the byte slice you choose can reverse the meaning of a comparison or memory write. The [operation reference](https://ghidra.re/ghidra_docs/languages/html/pcodedescription.html) defines the operand order and width constraints.
+Operations `#0` and `#1` zero-extend `RAX` and `RSI` to 16 bytes, and operation `#2` multiplies them. Operation `#3` discards the **eight least-significant bytes** of the product and writes the remaining eight bytes to `RDX`. Operation `#4` discards zero bytes, and its eight-byte output truncates the product to the low half in `RAX`. With `RAX = RSI = 0x100000000`, the product is $2^{64}$, so `RDX` becomes 1, `RAX` becomes 0, and operations `#5` and `#6` set `CF` and `OF` to 1.
 
-## One x86 `TEST` becomes nine operations
+The second input of `SUBPIECE` is not a count of bytes to keep, and it is not a position measured from the most-significant end. In operation `#4`, the second input is zero and the output is eight bytes wide. The size of the output varnode sets the width of the result. The distinction matters when a translation splits a wide value into parts, because a wrong byte slice changes the meaning of a later comparison or memory write. The [operation reference](https://ghidra.re/ghidra_docs/languages/html/pcodedescription.html) defines the operand order and width constraints. With `INT_ZEXT`, `INT_SEXT`, `SUBPIECE`, and `PIECE`, a language specification expresses register slices and multiword results without architecture-specific opcodes.
 
-Consider this real five-instruction function from a checked-in [x86-64 ELF fixture](https://github.com/Achxy/hydir-2/blob/34dbb5b11d71e43feb10e8e83e87f307b92012eb/tests/fixtures/hydir_prism_showcase.S):
+## Translation of one x86-64 `TEST` instruction
+
+The following five-instruction function comes from a checked-in [x86-64 ELF fixture](https://github.com/Achxy/hydir-2/blob/34dbb5b11d71e43feb10e8e83e87f307b92012eb/tests/fixtures/hydir_prism_showcase.S):
 
 ~~~asm
 hydir_stage_bit_gate:
@@ -204,9 +246,9 @@ hydir_stage_bit_gate:
     ret
 ~~~
 
-Its result is `1` when `RDI & RSI` is nonzero and `0` otherwise. That short C-like statement hides the flags. The [saved Ghidra snapshot](https://github.com/Achxy/hydir-2/blob/34dbb5b11d71e43feb10e8e83e87f307b92012eb/tests/fixtures/ghidra_prism_bit_gate_oracle_v2.json) records **five machine instructions and fifteen raw P-code operations**. The `TEST` at `0x2013d6` alone contributes nine operations.
+The function returns `1` when `RDI & RSI` is nonzero and `0` otherwise. That C-level summary omits the flags. The [saved Ghidra snapshot](https://github.com/Achxy/hydir-2/blob/34dbb5b11d71e43feb10e8e83e87f307b92012eb/tests/fixtures/ghidra_prism_bit_gate_oracle_v2.json) records **five machine instructions and fifteen raw P-code operations**. The `TEST` at `0x2013d6` contributes nine of those operations.
 
-The following is a readable transcription of those nine operations. It substitutes flag names for the fixture's one-byte register offsets and short names for unique-space offsets; the operation order and calculations come from the saved raw export.
+The following listing is a transcription of the nine operations and of the branch that reads their result. It substitutes flag names for the one-byte register offsets of the fixture and short names for the unique-space offsets. The operation order and the calculations come from the saved raw export.
 
 ~~~text
 0x2013d6  test %rsi, %rdi
@@ -224,19 +266,19 @@ The following is a readable transcription of those nine operations. It substitut
     CBRANCH 0x2013e2, ZF
 ~~~
 
-`TEST` computes the AND but does not save that result into either input register. `t0` is temporary storage. The raw translation clears carry and overflow, derives the sign and zero flags, and calculates parity from the low byte. The next instruction reads `ZF`. This is why a hand-written rule saying “`test` is just AND” misses observable state, even if it happens to predict this function's return value.
+`TEST` computes the AND but does not store the result in either input register. `t0` is temporary storage. The raw translation clears carry and overflow, derives the sign and zero flags, and calculates parity from the low byte. The next instruction reads `ZF`. A hand-written rule that treats `test` as a plain AND therefore omits observable state, even when the rule predicts the return value of this function.
 
-The flag names in this transcription are for the reader. The actual JSON contains varnodes such as `(register, 0x206, 1)` for the zero flag and `(unique, 0xd5700, 8)` for `t0`, along with each operation's source instruction address and sequence position. The offsets belong to the Ghidra language used for this binary. They are not universal register numbers.
+The flag names in the transcription are editorial. The JSON contains varnodes such as `(register, 0x206, 1)` for the zero flag and `(unique, 0xd5700, 8)` for `t0`, together with the source instruction address and the sequence position of each operation. The offsets belong to the Ghidra language used for this binary. They are not universal register numbers. The `pcode-tour.elf` dump shows the same translation in Ghidra's own notation. The `TEST RSI,RSI` at `00401210` has the same nine opcodes in the same order, with `$Ud5700:8` in the position of `t0`.
 
-Try two inputs: `RDI = 0x48, RSI = 0x08` gives a nonzero AND, so `ZF = 0` and `JE` falls through to the `mov $1`. Changing `RDI` to `0x40` makes the AND zero, so `ZF = 1` and `JE` goes directly to `ret`. The operations make the condition traceable one value at a time:
+With `RDI = 0x48` and `RSI = 0x08`, the AND is nonzero, so `ZF = 0` and `JE` falls through to the `mov $1`. With `RDI = 0x40`, the AND is zero, so `ZF = 1` and `JE` transfers control to `ret`. The operations make each step of the condition traceable:
 
 ~~~text
 RDI and RSI  ->  INT_AND  ->  t0  ->  INT_EQUAL(t0, 0)  ->  ZF  ->  CBRANCH
 ~~~
 
-That chain is also a useful recipe for reading unfamiliar P-code. Start at the branch condition. Find the operation that writes its varnode. Follow the inputs backward until you reach registers, constants, or memory. Only then summarize the condition in C-like language.
+The chain also gives a procedure for reading unfamiliar P-code. Start at the branch condition. Find the operation that writes the condition varnode. Follow the inputs backward to registers, constants, or memory. Then summarize the condition as a C-like expression.
 
-Let's calculate every flag the nine operations set. The parity flag tests whether the **low byte** has an even number of set bits. Zero has zero set bits, so its parity is even.
+The following table lists every flag that the nine operations set for three inputs. The parity flag records whether the **low byte** has an even number of set bits. Zero has zero set bits, so its parity is even.
 
 | RDI | RSI | `t0 = RDI & RSI` | SF | ZF | PF | `JE` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -244,7 +286,7 @@ Let's calculate every flag the nine operations set. The parity flag tests whethe
 | `0x40` | `0x08` | `0x00` | 0 | 1 | 1 | Take branch |
 | `0x8000000000000000` | same | same | 1 | 0 | 1 | Fall through |
 
-In all three rows `CF = OF = 0`. The third row is instructive: the sign bit is set, but the low byte is zero, so `SF = 1` and `PF = 1` at the same time. Flags answer different questions about the same result. Here is a compact Python implementation of the fixture's `TEST` flag behavior:
+In all three rows, `CF = OF = 0`. In the third row, the sign bit is set and the low byte is zero, so `SF = 1` and `PF = 1` at the same time. Each flag records a different property of the same result. The following Python function implements the `TEST` flag behavior of the fixture:
 
 ~~~python
 MASK64 = (1 << 64) - 1
@@ -266,72 +308,58 @@ assert test_flags(0x40, 0x08)["ZF"] == 1
 assert test_flags(1 << 63, 1 << 63)["SF"] == 1
 ~~~
 
-<section class="lab" id="pcode-test-lab" aria-labelledby="pcode-test-heading" hidden>
-<h3 id="pcode-test-heading">Try the P-code chain</h3>
-<p>Enter two 64-bit hexadecimal values. The output follows the <code>INT_AND</code>, flag writes, and <code>CBRANCH</code> in the real <code>TEST</code> example.</p>
-<div class="lab-controls">
-<label>RDI in hex <input id="pcode-rdi" type="text" value="0x48" inputmode="text" spellcheck="false"></label>
-<label>RSI in hex <input id="pcode-rsi" type="text" value="0x08" inputmode="text" spellcheck="false"></label>
-</div>
-<div class="lab-presets">
-<button type="button" data-pcode-preset="0x48,0x08">Nonzero AND</button>
-<button type="button" data-pcode-preset="0x40,0x08">Zero AND</button>
-<button type="button" data-pcode-preset="0x8000000000000000,0x8000000000000000">Sign bit</button>
-</div>
-<p id="pcode-test-error" role="status"></p>
-<h4>Final state for these inputs</h4>
-<p class="lab-result">Temporary <code>t0</code> = <output id="pcode-and">0x08</output></p>
-<dl class="flag-row">
-<div><dt>CF</dt><dd><output id="pcode-cf">0</output></dd></div>
-<div><dt>OF</dt><dd><output id="pcode-of">0</output></dd></div>
-<div><dt>SF</dt><dd><output id="pcode-sf">0</output></dd></div>
-<div><dt>ZF</dt><dd><output id="pcode-zf">0</output></dd></div>
-<div><dt>PF</dt><dd><output id="pcode-pf">0</output></dd></div>
-</dl>
-<p>At <code>0x2013d9</code>, <output id="pcode-branch">JE falls through</output>.</p>
-<div class="pcode-stepper">
-<h4>Step through the raw operations</h4>
-<p>The first nine entries share source address <code>0x2013d6</code>; the last is the next machine instruction at <code>0x2013d9</code>. The list uses one-based teaching numbers; the exported operation sequence times start at zero.</p>
-<div class="lab-presets">
-<button type="button" id="pcode-step-prev">Previous</button>
-<button type="button" id="pcode-step-next">Next operation</button>
-<button type="button" id="pcode-step-reset">Start again</button>
-<output id="pcode-step-count">Before operation 1 of 10</output>
-</div>
-<ol class="pcode-operation-list">
-<li data-pcode-op="1"><code>CF = COPY 0</code></li>
-<li data-pcode-op="2"><code>OF = COPY 0</code></li>
-<li data-pcode-op="3"><code>t0 = INT_AND RDI, RSI</code></li>
-<li data-pcode-op="4"><code>SF = INT_SLESS t0, 0</code></li>
-<li data-pcode-op="5"><code>ZF = INT_EQUAL t0, 0</code></li>
-<li data-pcode-op="6"><code>t1 = INT_AND t0, 0xff</code></li>
-<li data-pcode-op="7"><code>t2 = POPCOUNT t1</code></li>
-<li data-pcode-op="8"><code>t3 = INT_AND t2, 1</code></li>
-<li data-pcode-op="9"><code>PF = INT_EQUAL t3, 0</code></li>
-<li data-pcode-op="10"><code>CBRANCH 0x2013e2, ZF</code></li>
-</ol>
-<p class="step-explanation" id="pcode-step-explanation" aria-live="polite">Before operation 1, these flags have not yet been written by this instruction.</p>
-</div>
-</section>
+The model is narrower than the execution of an ELF. It computes the raw `TEST` effect on supplied register values. It makes no claim about how a larger program obtains those values.
 
-This little experiment is intentionally narrower than running an ELF. It computes the raw `TEST` effect on supplied register values. It does not claim anything about where a larger program obtained those values.
+## Memory access with `LOAD` and `STORE`
 
-## Memory has two addresses in the picture
+The printed form of a `LOAD` can mislead. The first input names the **space being accessed**. The second input holds a **pointer offset**. The size of the output determines how many bytes are read. `STORE` has a destination space, a pointer offset, and a value whose size determines the write width. The [operation reference](https://ghidra.re/ghidra_docs/languages/html/pcodedescription.html) states this distinction explicitly.
 
-The printed shape of a `LOAD` can be misleading. It has a special first input naming the **space being accessed**, a second input holding a **pointer offset**, and an output whose size determines how many bytes to read. `STORE` similarly has a destination space, pointer offset, and value whose size determines the write width. The [operation reference](https://ghidra.re/ghidra_docs/languages/html/pcodedescription.html) calls out this distinction explicitly.
-
-For illustration, imagine an eight-byte pointer in a register, and a four-byte read from RAM:
+The instruction `MOV EAX,dword ptr [RDI + RSI*0x4 + 0x10]` of `tour_load` is a scaled-index read:
 
 ~~~text
-ptr:8 = INT_ADD base:8, const[0x10:8]
-value:4 = LOAD spaceid(ram), ptr:8
+0040119b: 8b 44 b7 10  MOV EAX,dword ptr [RDI + RSI*0x4 + 0x10]
+  #0   $U9d00:8 = INT_ADD 16:8, RDI
+       (unique, 0x9d00, 8) INT_ADD (const, 0x10, 8) , (register, 0x38, 8)
+  #1   $U9e00:8 = INT_MULT RSI, 4:8
+       (unique, 0x9e00, 8) INT_MULT (register, 0x30, 8) , (const, 0x4, 8)
+  #2   $Ua000:8 = INT_ADD $U9d00:8, $U9e00:8
+       (unique, 0xa000, 8) INT_ADD (unique, 0x9d00, 8) , (unique, 0x9e00, 8)
+  #3   $U23c00:4 = LOAD ram($Ua000:8)
+       (unique, 0x23c00, 4) LOAD (const, 0x1b1, 4) , (unique, 0xa000, 8)
+  #4   EAX = COPY $U23c00:4
+       (register, 0x0, 4) COPY (unique, 0x23c00, 4)
+  #5   RAX = INT_ZEXT EAX
+       (register, 0x0, 8) INT_ZEXT (register, 0x0, 4)
 ~~~
 
-`ptr` is stored in some varnode, perhaps in `register` or `unique`. Its numeric **contents** give an offset into the RAM space named by `spaceid(ram)`. The four-byte output sets the read width. The address space containing the `ptr` varnode can differ from the address space being loaded. `spaceid(ram)` is explanatory notation here; a raw dump encodes that space ID in a special constant input.
+Operations `#0` through `#2` compute the pointer `RDI + RSI*4 + 0x10` in the eight-byte varnode `(unique, 0xa000, 8)`. Operation `#3` is the `LOAD`. Its first input, `(const, 0x1b1, 4)`, is a space ID, not an arithmetic literal. The `== SPACES` table of the dump lists the four spaces of this language:
 
-On common x86-64 languages an addressable RAM unit is a byte. Ghidra's definition also allows a space whose addressable unit is larger. For those spaces, `LOAD` and `STORE` scale the pointer offset by the space's word size to obtain a byte offset. An emulator that assumes every space is byte-addressed can read the wrong location while still producing a perfectly well-formed P-code trace.
+| Space | ID | Type | Address size in bytes | Unit size in bytes |
+| --- | --- | --- | --- | --- |
+| `const` | `0x30` | constant | 8 | 1 |
+| `unique` | `0x123` | unique | 4 | 1 |
+| `ram` | `0x1b1` | ram | 8 | 1 |
+| `register` | `0x224` | register | 4 | 1 |
 
-The raw `RET` in our fixture makes the two roles of `const` unusually clear. Here are its three operations, with the exact exported offsets. This fixture's address-space table maps ID `0x1b1` to `ram`.
+ID `0x1b1` selects `ram`, and the Listing form prints the operation as `LOAD ram($Ua000:8)`. The second input, `(unique, 0xa000, 8)`, is the pointer. Its **contents** are an offset into `ram`. The four-byte output sets the read width. The space that holds the pointer varnode is `unique`, and the space that the operation reads is `ram`. Operations `#4` and `#5` copy the loaded value to `EAX` and zero-extend it into `RAX`.
+
+The instruction `MOV dword ptr [RDI + 0x8],ESI` of `tour_store` is the corresponding write:
+
+~~~text
+004011a0: 89 77 08  MOV dword ptr [RDI + 0x8],ESI
+  #0   $U8e00:8 = INT_ADD RDI, 8:8
+       (unique, 0x8e00, 8) INT_ADD (register, 0x38, 8) , (const, 0x8, 8)
+  #1   $Ud300:4 = COPY ESI
+       (unique, 0xd300, 4) COPY (register, 0x30, 4)
+  #2   STORE ram($U8e00:8), $Ud300:4
+        ---  STORE (const, 0x1b1, 4) , (unique, 0x8e00, 8) , (unique, 0xd300, 4)
+~~~
+
+The `STORE` has three inputs and no output. The inputs are the space ID `(const, 0x1b1, 4)`, the pointer `(unique, 0x8e00, 8)`, and the value `(unique, 0xd300, 4)`. The four-byte size of the value sets the write width.
+
+Every space in the table has a unit size of one byte. In common x86-64 languages, an addressable RAM unit is one byte. Ghidra's definition also allows a space whose addressable unit is larger than one byte. For such a space, `LOAD` and `STORE` scale the pointer offset by the word size of the space to obtain a byte offset. An emulator that assumes every space is byte-addressed can read the wrong location and still produce a well-formed P-code trace.
+
+The raw `RET` of the `TEST` fixture shows the two roles of `const` in adjacent operations. The following listing gives its three operations with the exact exported offsets. The address-space table of that fixture also maps ID `0x1b1` to `ram`.
 
 ~~~text
 0x2013e2:
@@ -340,33 +368,29 @@ The raw `RET` in our fixture makes the two roles of `const` unusually clear. Her
   RETURN (register,0x288,8)
 ~~~
 
-Read the first line slowly. `(register,0x20,8)` holds the stack pointer value. `(const,0x1b1,8)` is the special **space ID operand** to `LOAD`; it selects RAM. `(register,0x288,8)` receives the eight bytes loaded from that stack address. In the next line, `(const,0x8,8)` is an ordinary numeric eight, and the stack pointer advances. The final operation transfers control to the value just loaded. The same `const` space appears in both lines, but the opcode and operand position determine whether its offset is a space selector or a literal arithmetic input.
+In the first line, `(register,0x20,8)` holds the stack pointer value. `(const,0x1b1,8)` is the **space ID operand** of `LOAD` and selects RAM. `(register,0x288,8)` receives the eight bytes loaded from that stack address. In the second line, `(const,0x8,8)` is an ordinary numeric eight, and the stack pointer advances. The final operation transfers control to the loaded value. Both lines use the `const` space. The opcode and the operand position determine whether the offset is a space selector or a literal arithmetic input.
 
-<figure class="pcode-visual" id="pcode-load-lab">
-<figcaption><strong>Trace the two inputs to <code>LOAD</code>.</strong> This is a teaching seed with <code>RSP = 0x700000</code> and supplied little-endian stack bytes. It is not a claim that these bytes occur in the fixture ELF.</figcaption>
+<figure class="pcode-visual" id="pcode-load-figure">
+<figcaption><strong>The two inputs of <code>LOAD</code>.</strong> The figure uses an illustrative seed with <code>RSP = 0x700000</code> and supplied little-endian stack bytes. It does not claim that these bytes occur in the fixture ELF.</figcaption>
 <div class="load-inputs">
 <div><span>Input 0 · space selector</span><code>(const, 0x1b1, 8)</code><strong>RAM</strong></div>
 <div><span>Input 1 · pointer value</span><code>(register, 0x20, 8)</code><strong>0x700000</strong></div>
 </div>
 <p class="load-action"><code>LOAD</code> reads eight bytes from <code>ram[0x700000]</code> ↓</p>
 <div class="load-byte-row" tabindex="0" aria-label="Eight consecutive stack bytes, lowest address first">
-<div><span>+0</span><output data-load-byte="0">ef</output></div>
-<div><span>+1</span><output data-load-byte="1">be</output></div>
-<div><span>+2</span><output data-load-byte="2">ad</output></div>
-<div><span>+3</span><output data-load-byte="3">de</output></div>
-<div><span>+4</span><output data-load-byte="4">00</output></div>
-<div><span>+5</span><output data-load-byte="5">00</output></div>
-<div><span>+6</span><output data-load-byte="6">00</output></div>
-<div><span>+7</span><output data-load-byte="7">00</output></div>
+<div><span>+0</span><strong>ef</strong></div>
+<div><span>+1</span><strong>be</strong></div>
+<div><span>+2</span><strong>ad</strong></div>
+<div><span>+3</span><strong>de</strong></div>
+<div><span>+4</span><strong>00</strong></div>
+<div><span>+5</span><strong>00</strong></div>
+<div><span>+6</span><strong>00</strong></div>
+<div><span>+7</span><strong>00</strong></div>
 </div>
-<div class="lab-presets" id="pcode-load-controls" hidden>
-<button type="button" data-load-case="known" aria-pressed="true">All bytes supplied</button>
-<button type="button" data-load-case="missing" aria-pressed="false">Byte +3 unknown</button>
-</div>
-<p id="pcode-load-result" aria-live="polite">The loaded value is <code>0x00000000deadbeef</code>. A separate mapping check would be needed before treating it as an executable return target.</p>
+<p>The loaded value is <code>0x00000000deadbeef</code>. A separate mapping check is required before the value is treated as an executable return target.</p>
 </figure>
 
-Remove byte `+3` in the diagram. Seven known bytes cannot determine the eight-byte value: the unknown byte occupies bits 24 through 31. Filling it with zero would turn a missing observation into a made-up return address. The `LOAD` operation defines the read, but the initial state defines whether that read has a known result.
+When byte `+3` is unknown, the seven known bytes do not determine the eight-byte value, because the unknown byte occupies bits 24 through 31. A zero substituted for the unknown byte converts a missing observation into a fabricated return address. The `LOAD` operation defines the read. The initial state determines whether the read has a known result.
 
 For a word-addressed space, the pointer conversion is:
 
@@ -374,11 +398,11 @@ $$ {#pcode-word-addressing}
 \operatorname{byteOffset}=\operatorname{pointerOffset}\times\operatorname{wordsize}.
 $$
 
-If `wordsize = 2` and the pointer offset is `0x10`, `LOAD` starts at byte offset `0x20`. This scaling is specific to dereferencing through `LOAD` or `STORE`; it is not a license to multiply every P-code address by two. [Ghidra's reference manual](https://ghidra.re/ghidra_docs/languages/html/pcoderef.html) makes that exception explicit.
+If `wordsize = 2` and the pointer offset is `0x10`, `LOAD` starts at byte offset `0x20`. The scaling applies to a dereference through `LOAD` or `STORE`. It is not a rule for every P-code address. [Ghidra's reference manual](https://ghidra.re/ghidra_docs/languages/html/pcoderef.html) states that exception explicitly.
 
-There is a second memory question that P-code alone cannot answer: **what bytes are there?** A `LOAD` specifies where to read and how much to read. It does not promise that a file has initialized those bytes, that a pointer is mapped, or that a previous call has a known effect. A decompiler can reason symbolically about the load. A concrete emulator needs an initial state or an explicit unknown result.
+P-code alone does not determine **which bytes are present** in memory. A `LOAD` specifies the location and the width of a read. It does not establish that a file initializes those bytes, that a pointer is mapped, or that a previous call has a known effect. A decompiler can reason symbolically about the load. A concrete emulator requires an initial state or an explicit unknown result.
 
-For the x86-64 fixture's little-endian RAM, a minimal read can be written this way:
+The following function is a minimal read for the little-endian RAM of the x86-64 fixture:
 
 ~~~python
 def load_le(known_bytes, address, size):
@@ -396,124 +420,248 @@ stack = {
 assert load_le(stack, 0x700000, 8) == 0xdeadbeef
 ~~~
 
-The check for missing bytes is the important line. Replacing it with `known_bytes.get(address + i, 0)` would quietly turn unknown memory into a zero-filled stack. That would let an emulator “succeed” on a state nobody supplied. Real process modeling also needs mapped segments, permissions, and writes, but the small example already shows why a P-code `LOAD` cannot manufacture its own input.
+The check for missing bytes is the essential line. A replacement such as `known_bytes.get(address + i, 0)` converts unknown memory into a zero-filled stack without any report. An emulator then reports success on a state that no one supplied. A model of a real process also requires mapped segments, permissions, and writes. The example is sufficient to show that a P-code `LOAD` does not supply its own input.
 
-## Branches, calls, and returns have precise quirks
+## Branches, calls, and returns
 
-`BRANCH` uses its destination varnode as an address descriptor, not as a normal value to read. `CBRANCH` adds a one-byte condition: nonzero means take the branch. If the destination is in the **constant** space, it has a special meaning: a relative jump among the P-code operations generated for the *current machine instruction*. It is not a jump to a constant machine address. Ghidra's [branch definitions](https://ghidra.re/ghidra_docs/languages/html/pcodedescription.html) give the example of operation 5 moving to operation 8 with a relative offset of 3.
-
-Here is that example drawn as an operation list:
+`BRANCH` uses its destination varnode as an address descriptor, not as a value to read. `CBRANCH` adds a one-byte condition, and a nonzero condition takes the branch. A destination in the **constant** space has a special meaning. It is a relative jump among the P-code operations generated for the **current machine instruction**, not a jump to a constant machine address. Ghidra's [branch definitions](https://ghidra.re/ghidra_docs/languages/html/pcodedescription.html) specify this relative form. The instruction `BSF RAX,RDI` of `tour_bsf` uses it three times:
 
 ~~~text
-machine instruction at 0x401000
-  op 5: CBRANCH (const,+3), condition
-  op 6: ...                 # condition was false
-  op 7: ...
-  op 8: ...                 # condition was true
+004011a4: 48 0f bc c7  BSF RAX,RDI
+  #0   $U64300:8 = COPY 0:8
+       (unique, 0x64300, 8) COPY (const, 0x0, 8)
+  #1   ZF = INT_EQUAL RDI, 0:8
+       (register, 0x206, 1) INT_EQUAL (register, 0x38, 8) , (const, 0x0, 8)
+  #2   $U64500:1 = INT_EQUAL ZF, 1:1
+       (unique, 0x64500, 1) INT_EQUAL (register, 0x206, 1) , (const, 0x1, 1)
+  #3   CBRANCH <0>, $U64500:1
+        ---  CBRANCH (const, 0x7, 4) , (unique, 0x64500, 1)
+  <1>
+  #4   $U64600:8 = INT_RIGHT RDI, $U64300:8
+       (unique, 0x64600, 8) INT_RIGHT (register, 0x38, 8) , (unique, 0x64300, 8)
+  #5   $U64700:8 = INT_AND $U64600:8, 1:8
+       (unique, 0x64700, 8) INT_AND (unique, 0x64600, 8) , (const, 0x1, 8)
+  #6   $U64800:1 = INT_NOTEQUAL $U64700:8, 0:8
+       (unique, 0x64800, 1) INT_NOTEQUAL (unique, 0x64700, 8) , (const, 0x0, 8)
+  #7   CBRANCH <0>, $U64800:1
+        ---  CBRANCH (const, 0x3, 4) , (unique, 0x64800, 1)
+  #8   $U64300:8 = INT_ADD $U64300:8, 1:8
+       (unique, 0x64300, 8) INT_ADD (unique, 0x64300, 8) , (const, 0x1, 8)
+  #9   BRANCH <1>
+        ---  BRANCH (const, 0xfffffffb, 4)
+  <0>
+  #10  RAX = COPY $U64300:8
+       (register, 0x0, 8) COPY (unique, 0x64300, 8)
 ~~~
 
-When `condition` is true, `op 5 + 3` selects `op 8` **inside the translation of the same machine instruction**. It does not execute machine address `0x3` or `0x401003`. Why would an instruction need this? A SLEIGH specification may describe a conditional choice or loop inside one architectural instruction. Its [constructor documentation](https://ghidra.re/ghidra_docs/languages/html/sleigh_constructors.html) shows labels and conditional jumps inside a semantic section; the compiler encodes those label jumps as P-code-relative indices. A tool that only records instruction-to-instruction edges can miss this smaller control-flow layer.
+Operation `#3` is `CBRANCH (const, 0x7, 4)`. The offset 7 is relative to the operation itself, so a true condition selects operation `#10`, which the Listing form marks with the label `<0>`. Operation `#7` branches forward by 3 to the same label. Operation `#9` is `BRANCH (const, 0xfffffffb, 4)`. As a four-byte two's-complement value, `0xfffffffb` is $-5$, so the branch returns to operation `#4` at the label `<1>`. Operations `#4` through `#9` are a loop inside one machine instruction. Each iteration tests one bit of `RDI` and increments the counter in `(unique, 0x64300, 8)`. None of the three targets is a machine address.
 
-`BRANCHIND` gets the target offset from a varnode at runtime. That is the form to watch around jump tables and computed dispatch. The current address space supplies the target space. Without the runtime value or a sound finite target set, there may be more destinations than a static listing currently shows.
+A SLEIGH specification uses the relative form to describe a conditional choice or a loop inside one architectural instruction. The [constructor documentation](https://ghidra.re/ghidra_docs/languages/html/sleigh_constructors.html) shows labels and conditional jumps inside a semantic section. The compiler encodes those label jumps as P-code-relative indices. A tool that records only instruction-to-instruction edges does not represent this control flow.
 
-`CALL`, `CALLIND`, and `RETURN` sound more high level than their **raw** behavior. The reference describes raw `CALL` as a branch marked as call-like for analysis; it does not push a return address onto a hidden P-code call stack. Raw `RETURN` is likewise a return-like indirect branch. The machine instruction's other P-code operations carry effects such as saving or loading a return address. In our x86 fixture, `ret` has a `LOAD` from the stack, an `INT_ADD` that advances `RSP` by eight, and `RETURN`. Reading only the last operation would drop two parts of the instruction.
+Other instructions branch to `ram` addresses. `CMOVL RAX,RSI` of `tour_cmov` skips its final `COPY` with a branch to the next instruction:
 
-These details matter when emulating or lifting. The presence of a `CALL` marker can guide function recovery, while actual calling conventions, stack state, argument locations, and imported effects require additional information. It also matters for security analysis: a single observed indirect-call target tells you where one run went, not everywhere the program could go.
+~~~text
+004011c0: 48 0f 4c c6  CMOVL RAX,RSI
+  #0   $U25a00:1 = INT_NOTEQUAL OF, SF
+       (unique, 0x25a00, 1) INT_NOTEQUAL (register, 0x20b, 1) , (register, 0x207, 1)
+  #1   $U77200:8 = COPY RSI
+       (unique, 0x77200, 8) COPY (register, 0x30, 8)
+  #2   $U77300:1 = BOOL_NEGATE $U25a00:1
+       (unique, 0x77300, 1) BOOL_NEGATE (unique, 0x25a00, 1)
+  #3   CBRANCH *[ram]0x4011c4:8, $U77300:1
+        ---  CBRANCH (ram, 0x4011c4, 8) , (unique, 0x77300, 1)
+  #4   RAX = COPY $U77200:8
+       (register, 0x0, 8) COPY (unique, 0x77200, 8)
+~~~
 
-## Raw P-code versus high P-code
+The target `(ram, 0x4011c4, 8)` is the address of the `RET` that follows. `STOSB.REP` in `tour_rep_stos` uses `ram` targets in both directions. Its exit branch is `CBRANCH (ram, 0x4011b9, 8)`, and its repeat branch is `BRANCH (ram, 0x4011b7, 8)`, the address of the `STOSB.REP` instruction itself. A consumer of raw P-code must handle both target forms.
 
-**Raw P-code** is obtained from instruction translation. It keeps the small operations that express the instruction's immediate effects, including flags and temporary values. Ghidra exposes it through the [`Instruction.getPcode` API](https://ghidra.re/ghidra_docs/api/ghidra/program/model/listing/Instruction.html). A `PcodeOp` also carries a [sequence number](https://ghidra.re/ghidra_docs/api/ghidra/program/model/pcode/SequenceNumber.html) tied to the source instruction address and a position among that instruction's operations. That lets a reader point to the machine instruction behind an operation rather than merely saying “somewhere in the function.”
+`BRANCHIND` obtains the target offset from a varnode at run time. Jump tables and computed dispatch use this form. The current address space supplies the target space. The indirect jump of `tour_switch` loads its target from a table:
 
-**High P-code** is produced after the decompiler has analyzed control and data flow. Values can acquire SSA-style identity, variable names, and type information. Operations may be simplified, rewritten, or removed when they do not contribute to the decompiler's chosen output. Ghidra exposes the resulting operations through a [`HighFunction`](https://ghidra.re/ghidra_docs/api/ghidra/program/model/pcode/HighFunction.html). The same five-instruction fixture has fifteen raw operations but only four operations in its optional high-P-code export. That difference is expected: the high view has turned the flag-and-branch sequence into a compact value expression and no longer shows every stack effect in the raw `ret` translation.
+~~~text
+004011d4: ff 24 fd 58 01 40 00  JMP qword ptr [0x400158 + RDI*0x8]
+    flows: 004011ed, 004011db, 004011e7, 004011e1
+  #0   $U9500:8 = INT_MULT RDI, 8:8
+       (unique, 0x9500, 8) INT_MULT (register, 0x38, 8) , (const, 0x8, 8)
+  #1   $U9700:8 = INT_ADD 0x400158:8, $U9500:8
+       (unique, 0x9700, 8) INT_ADD (const, 0x400158, 8) , (unique, 0x9500, 8)
+  #2   $U23d00:8 = LOAD ram($U9700:8)
+       (unique, 0x23d00, 8) LOAD (const, 0x1b1, 4) , (unique, 0x9700, 8)
+  #3   BRANCHIND $U23d00:8
+        ---  BRANCHIND (unique, 0x23d00, 8)
+~~~
 
-Some opcodes appear only after analysis. Ghidra's [additional operations page](https://ghidra.re/ghidra_docs/languages/html/additionalpcode.html) lists several especially helpful ones:
+Operations `#0` through `#2` load an eight-byte table entry from the address `0x400158 + RDI*8`. The `BRANCHIND` names only the varnode `(unique, 0x23d00, 8)`. The four destinations in the `flows:` line are the result of `Instruction.getFlows()`, which reports Ghidra's analysis of the instruction. They are not part of the P-code operation. Without the run-time value or a sound finite target set, a program can have more destinations than a static listing shows.
 
-| High-P-code operation | What it tells you |
+The **raw** behavior of `CALL`, `CALLIND`, and `RETURN` is lower level than the names suggest. The reference describes raw `CALL` as a branch that is marked as call-like for analysis. It does not push a return address onto a hidden P-code call stack. Raw `RETURN` is likewise a return-like indirect branch. The other P-code operations of the machine instruction carry effects such as saving or loading a return address. The direct call of `tour_call` shows the order:
+
+~~~text
+004011c5: e8 c5 ff ff ff  CALL 0x0040118f
+  #0   RSP = INT_SUB RSP, 8:8
+       (register, 0x20, 8) INT_SUB (register, 0x20, 8) , (const, 0x8, 8)
+  #1   STORE ram(RSP), 0x4011ca:8
+        ---  STORE (const, 0x1b1, 8) , (register, 0x20, 8) , (const, 0x4011ca, 8)
+  #2   CALL *[ram]0x40118f:8
+        ---  CALL (ram, 0x40118f, 8)
+~~~
+
+Operation `#0` subtracts eight from `RSP`. Operation `#1` stores the return address `0x4011ca` at the new stack address. Operation `#2`, the `CALL`, follows both and names the target `(ram, 0x40118f, 8)`. The indirect call of `tour_callind` has the same two stack operations and passes a varnode to `CALLIND`:
+
+~~~text
+004011cb: ff d7  CALL RDI
+    flows: (none)
+  #0   $U75000:8 = COPY RDI
+       (unique, 0x75000, 8) COPY (register, 0x38, 8)
+  #1   RSP = INT_SUB RSP, 8:8
+       (register, 0x20, 8) INT_SUB (register, 0x20, 8) , (const, 0x8, 8)
+  #2   STORE ram(RSP), 0x4011cd:8
+        ---  STORE (const, 0x1b1, 8) , (register, 0x20, 8) , (const, 0x4011cd, 8)
+  #3   CALLIND $U75000:8
+        ---  CALLIND (unique, 0x75000, 8)
+~~~
+
+Operation `#0` copies `RDI` to a `unique` varnode before the stack update, and `CALLIND` reads the copy. The `flows:` line is `(none)`, so Ghidra records no static destination for this call. `RET` is the reverse sequence. In both fixtures it is a `LOAD` from the stack, an `INT_ADD` that advances `RSP` by eight, and a `RETURN`. A reader who considers only the last operation of any of these instructions omits the stack effects.
+
+These details affect emulation and lifting. A `CALL` operation can guide function recovery. Calling conventions, stack state, argument locations, and imported effects require additional information. The same limit applies to security analysis. One observed indirect-call target identifies the destination of one run. It does not identify every destination that the program can reach.
+
+## Raw P-code and high P-code
+
+**Raw P-code** is the result of instruction translation. It keeps the small operations that express the immediate effects of each instruction, including flags and temporary values. Ghidra exposes it through the [`Instruction.getPcode` API](https://ghidra.re/ghidra_docs/api/ghidra/program/model/listing/Instruction.html). A `PcodeOp` also carries a [sequence number](https://ghidra.re/ghidra_docs/api/ghidra/program/model/pcode/SequenceNumber.html) that records the source instruction address and the position of the operation among the operations of that instruction. The sequence number identifies the machine instruction behind each operation.
+
+**High P-code** is the result of the decompiler's control-flow and data-flow analysis. Values can acquire SSA-style identity, variable names, and type information. The decompiler can simplify, rewrite, or remove operations that do not contribute to its chosen output. Ghidra exposes the resulting operations through a [`HighFunction`](https://ghidra.re/ghidra_docs/api/ghidra/program/model/pcode/HighFunction.html). The five-instruction `TEST` fixture has fifteen raw operations and four operations in its optional high P-code export. The difference is expected. The high form reduces the flag-and-branch sequence to a compact value expression and does not show every stack effect of the raw `ret` translation.
+
+The `== COUNTS` table of the `pcode-tour.elf` dump shows the same reduction. The three rightmost columns are high P-code operation counts for each simplification style:
+
+| Function | Instructions | Raw operations | `firstpass` | `normalize` | `decompile` |
+| --- | --- | --- | --- | --- | --- |
+| `tour_add8` | 3 | 14 | 26 | 3 | 3 |
+| `tour_switch` | 13 | 37 | 38 | 16 | 11 |
+| `tour_sum_weights` | 13 | 79 | 116 | 17 | 17 |
+| `tour_pick` | 9 | 35 | 69 | 8 | 8 |
+| `tour_bump` | 4 | 7 | 8 | 6 | 6 |
+
+The `firstpass` counts exceed the raw counts in every row. The `firstpass` style is therefore not a copy of the raw listing.
+
+Some opcodes appear only after analysis. Ghidra's [additional operations page](https://ghidra.re/ghidra_docs/languages/html/additionalpcode.html) lists them, including the following:
+
+| High P-code operation | Meaning |
 | --- | --- |
-| `MULTIEQUAL` | An SSA phi: choose the incoming value from the predecessor actually taken |
+| `MULTIEQUAL` | An SSA phi. The output takes the input that corresponds to the predecessor through which control arrived |
 | `INDIRECT` | A value may have changed through an effect that analysis cannot directly express, such as an alias |
 | `PTRADD` | Pointer arithmetic recognized as an array index and element stride |
 | `PTRSUB` | Pointer arithmetic recognized as an offset into a structure |
 | `CAST` | The bits are copied, but their inferred type interpretation changes |
 
-Let's build a phi node by hand. Suppose a function's control flow is:
+The C function `tour_pick` of the fixture merges two values:
 
 ~~~c
-if (condition) {
-    x = 4;
-} else {
-    x = 9;
+long tour_pick(long condition) {
+    long x;
+    if (condition)
+        x = tour_first();
+    else
+        x = tour_second();
+    return x + 1;
 }
-return x;
 ~~~
 
-At the merge block, raw P-code contains the branch and the concrete writes that implement each path. The decompiler can give each reaching value a distinct identity and insert a high-P-code merge:
+`tour_first` returns 4 and `tour_second` returns 9. Both are defined in the assembly file and are opaque to the compiler. Under the `decompile` style, the high P-code of `tour_pick` has eight operations in four basic blocks. Each line gives the instruction address and sequence time, the operation, and the high-variable names of the output and inputs:
 
 ~~~text
-true predecessor:  x1 = COPY 4
-false predecessor: x2 = COPY 9
-merge block:       x3 = MULTIEQUAL x1, x2
-                   RETURN x3
+block 0 [00401240-00401244] in=[] out=[2,1]
+  00401241:7  (register, 0x206, 1) INT_EQUAL (register, 0x38, 8) , (const, 0x0, 8) ; out=UNNAMED in0=condition
+  00401244:12   ---  CBRANCH (ram, 0x40124d, 1) , (register, 0x206, 1) ; in1=UNNAMED
+block 1 [0040124d-0040124d] in=[0] out=[3]
+  0040124d:34  (register, 0x0, 8) CALL (ram, 0x401207, 8) ; out=lVar1
+block 2 [00401246-0040124b] in=[0] out=[3]
+  00401246:15  (register, 0x0, 8) CALL (ram, 0x401201, 8) ; out=lVar1
+  0040124b:16   ---  BRANCH (ram, 0x401252, 1)
+block 3 [00401252-00401256] in=[2,1] out=[]
+  00401252:44  (register, 0x0, 8) MULTIEQUAL (register, 0x0, 8) , (register, 0x0, 8) ; out=lVar1 in0=lVar1 in1=lVar1
+  00401252:18  (register, 0x0, 8) INT_ADD (register, 0x0, 8) , (const, 0x1, 8) ; out=UNNAMED in0=lVar1
+  00401256:31   ---  RETURN (const, 0x0, 8) , (register, 0x0, 8) ; in1=UNNAMED
 ~~~
 
-The operation means “select the input associated with the predecessor actually taken.” It does **not** mean add `4 + 9`, pick either value at random, or execute a new instruction at the merge. The incoming edge determines the selection. In SSA notation, we write $x_3=\phi(x_1,x_2)$. That explicit definition is why a backward slice can follow `x3` to both possible sources. This example is schematic; the exact printed high P-code for a compiled function depends on Ghidra's analysis and simplification style.
+Block 3 has the two predecessors `in=[2,1]`, and its first operation is a two-input `MULTIEQUAL`. The output and both inputs are `(register, 0x0, 8)`, the storage of `RAX`, and all three belong to the high variable `lVar1`. One input is the value that the `CALL` in block 1 returns, and the other is the value that the `CALL` in block 2 returns. The operation selects the input that corresponds to the predecessor through which control arrived. It does **not** add the two values, select a value at random, or execute a machine instruction at the merge. In SSA notation, $x_3=\phi(x_1,x_2)$. Because the merge is an explicit operation, a backward slice from the `INT_ADD` reaches both calls. The raw listing of `tour_pick` has 35 operations and no merge operation. The printed high P-code of a compiled function depends on Ghidra's analysis and on the simplification style.
 
-<figure class="pcode-visual pcode-phi" id="pcode-phi-lab">
-<figcaption><strong>Follow the edge into the merge.</strong> The selected predecessor supplies the value of <code>x3</code>. The phi belongs to the analyzed dataflow graph; it is not another machine instruction.</figcaption>
+The two calls return 4 and 9, the values in the following figure. The figure is illustrative. It shows constant assignments in place of the two calls and omits the final `INT_ADD`.
+
+<figure class="pcode-visual pcode-phi" id="pcode-phi-figure">
+<figcaption><strong>Predecessor selection at a merge.</strong> The selected predecessor supplies the value of <code>x3</code>. The phi belongs to the analyzed data-flow graph. It is not a machine instruction.</figcaption>
 <div class="diagram">
 <svg viewBox="0 0 600 500" role="img" aria-labelledby="phi-title phi-desc">
 <title id="phi-title">Two paths feed one MULTIEQUAL operation</title>
 <desc id="phi-desc">A condition leads to a true block defining x1 as 4 or a false block defining x2 as 9. The selected predecessor flows into a merge block that defines x3 using MULTIEQUAL, then returns x3.</desc>
 <defs><marker id="phi-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" class="phi-arrowhead"/></marker></defs>
-<path id="phi-edge-true" class="phi-edge is-active" d="M250 85 L150 175" marker-end="url(#phi-arrow)"/>
-<path id="phi-edge-false" class="phi-edge" d="M350 85 L450 175" marker-end="url(#phi-arrow)"/>
-<path id="phi-merge-true" class="phi-edge is-active" d="M150 250 L240 335" marker-end="url(#phi-arrow)"/>
-<path id="phi-merge-false" class="phi-edge" d="M450 250 L360 335" marker-end="url(#phi-arrow)"/>
+<path class="phi-edge" d="M250 85 L150 175" marker-end="url(#phi-arrow)"/>
+<path class="phi-edge" d="M350 85 L450 175" marker-end="url(#phi-arrow)"/>
+<path class="phi-edge" d="M150 250 L240 335" marker-end="url(#phi-arrow)"/>
+<path class="phi-edge" d="M450 250 L360 335" marker-end="url(#phi-arrow)"/>
 <path class="phi-edge" d="M300 415 L300 450" marker-end="url(#phi-arrow)"/>
 <g class="phi-node"><rect x="200" y="20" width="200" height="65"/><text x="300" y="60" text-anchor="middle">condition?</text></g>
-<g id="phi-node-true" class="phi-node is-active"><rect x="55" y="180" width="190" height="70"/><text x="150" y="222" text-anchor="middle">x1 = 4</text></g>
-<g id="phi-node-false" class="phi-node"><rect x="355" y="180" width="190" height="70"/><text x="450" y="222" text-anchor="middle">x2 = 9</text></g>
+<g class="phi-node"><rect x="55" y="180" width="190" height="70"/><text x="150" y="222" text-anchor="middle">x1 = 4</text></g>
+<g class="phi-node"><rect x="355" y="180" width="190" height="70"/><text x="450" y="222" text-anchor="middle">x2 = 9</text></g>
 <g class="phi-node"><rect x="180" y="340" width="240" height="75"/><text x="300" y="370" text-anchor="middle">x3 = MULTIEQUAL</text><text x="300" y="397" text-anchor="middle">(x1, x2)</text></g>
 <text x="300" y="483" text-anchor="middle">return x3</text>
 <text class="annotation" x="72" y="134">true edge</text>
 <text class="annotation" x="438" y="134">false edge</text>
 </svg>
 </div>
-<div class="lab-presets" id="pcode-phi-controls" hidden>
-<button type="button" data-phi-path="true" aria-pressed="true">Take true edge</button>
-<button type="button" data-phi-path="false" aria-pressed="false">Take false edge</button>
-</div>
-<p id="pcode-phi-result" aria-live="polite">Arrived from the true block: <code>x3 = 4</code>.</p>
 </figure>
 
-Now consider a different high-level clue: `PTRADD(base, i, 12)`. Its numeric calculation is `base + i * 12`, but its opcode says more: analysis currently treats `base` as an array pointer with twelve-byte elements. `PTRSUB(element, 8)` computes `element + 8` and expresses a proposed field offset inside a structured value. A decompiler might combine them into `array[i].field`. The raw P-code may show only multiplies, additions, and a `LOAD`. Those richer pointer operations help explain recovered C, while the numeric offsets remain worth checking against the original accesses. [Ghidra's additional-opcode reference](https://ghidra.re/ghidra_docs/languages/html/additionalpcode.html) spells out both calculations.
+`PTRADD` and `PTRSUB` add a pointer interpretation to an addition. `PTRADD(base, i, size)` computes `base + i * size` and states that analysis treats `base` as a pointer to an array of `size`-byte elements. `PTRSUB(base, offset)` computes `base + offset` and states a proposed field offset inside a structured value. A decompiler can combine the two into `array[i].field`. [Ghidra's additional-opcode reference](https://ghidra.re/ghidra_docs/languages/html/additionalpcode.html) defines both calculations. The function `tour_sum_weights` sums the `weight` field of an array of `struct item { int id; int weight; long tag; }`. The following lines are the high P-code operations at the instruction addresses `00401215` and `00401226` under two styles. The other 15 operations of each style are omitted:
 
-This is why the two views serve different tasks. If you want to **emulate exact instruction effects**, raw P-code is the natural starting point. If you want to **trace a value through a function** or find a type-aware pattern, high P-code often saves a great deal of work. [A gentle introduction to static analysis with P-code](https://v0iddeck.com/articles/static-analysis-ghidra-pcode) uses the latter for taint-style traversal; [twevs' high-P-code case study](https://twevs.github.io/2023/03/10/using-high-p-code-to-detect-patterns-in-decompiler-output.html) uses it to identify PlayStation graphics patterns that would be awkward to recover from isolated machine instructions.
+~~~text
+== HIGH tour_sum_weights style=decompile (17 ops, 5 basic blocks)
+  00401215:117  (register, 0x38, 8) PTRSUB (register, 0x38, 8) , (const, 0x4, 8) ; out=piVar2 in0=items
+  00401226:118  (register, 0x38, 8) PTRADD (register, 0x38, 8) , (const, 0x4, 8) , (const, 0x4, 8) ; out=piVar2 in0=piVar2
+== HIGH tour_sum_weights style=normalize (17 ops, 5 basic blocks)
+  00401215:14  (register, 0x38, 8) INT_ADD (register, 0x38, 8) , (const, 0x4, 8)
+  00401226:46  (register, 0x38, 8) INT_ADD (register, 0x38, 8) , (const, 0x10, 8)
+~~~
 
-High P-code is not one immutable snapshot either. Ghidra's [`DecompInterface.setSimplificationStyle` API](https://ghidra.re/ghidra_docs/api/ghidra/app/decompiler/DecompInterface.html) exposes styles such as `firstpass`, `normalize`, and `decompile`. `firstpass` gives a largely unmodified dataflow syntax tree, `normalize` omits type recovery and some final cleanup, and the default `decompile` performs the work aimed at C output. An analysis script that needs an early stack copy may obtain a different operation set from one that asks for final C-oriented high P-code. Record the style when you compare results; otherwise two correct screenshots can appear to contradict each other.
+Under `decompile`, the operation at `00401215` is a `PTRSUB` with offset 4, the offset of `weight` in the structure, and the decompiler prints `&items->weight`. The operation at `00401226` is a `PTRADD` with index 4 and element size 4. It advances the `int` pointer `piVar2` by $4\times 4=16$ bytes, the size of one `struct item`. Under `normalize`, which omits type recovery, the same positions hold plain `INT_ADD` operations with the constants `0x4` and `0x10`. The numeric results are equal. Only the `decompile` style states the pointer interpretation. The pointer operations explain the recovered C. The numeric offsets still require a check against the original accesses.
 
-There is a price for that convenience. [NCC Group's Ghostrings investigation](https://www.nccgroup.com/research/earlyremoval-in-the-conservatory-with-the-wrench-exploring-ghidra-s-decompiler-internals-to-make-automatic-p-code-analysis-scripts/) found that a decompiler simplification stage could remove stack-copy operations its Go-string recovery wanted to inspect. [PracticalPCode](https://github.com/kohnakagawa/PracticalPCode) shows a successful use of high-level dataflow to recover dynamically resolved Win32 API names. Both examples reward asking which stage of P-code you are reading and what transformations happened before your script received it.
+`INDIRECT` records a possible change that no operation in the function expresses directly. The function `tour_bump` writes 1 to the global `tour_counter`, writes 2 through the pointer `slot`, and returns `tour_counter`. The pointer can alias the global. The `decompile` style produces six operations:
 
-## Why P-code cannot simply be renamed LLVM IR
+~~~text
+block 0 [00401260-00401279] in=[] out=[]
+  00401260:0  (ram, 0x402280, 8) COPY (const, 0x1, 8) ; out=tour_counter
+  0040126b:9  (ram, 0x402280, 8) INDIRECT (ram, 0x402280, 8) , (const, 0x2, 4) ; out=tour_counter in0=tour_counter
+  0040126b:2   ---  STORE (const, 0x1b1, 4) , (register, 0x38, 8) , (const, 0x2, 8) ; in1=slot
+  00401272:3  (register, 0x0, 8) COPY (ram, 0x402280, 8) ; out=UNNAMED in0=tour_counter
+  00401279:8  (ram, 0x402280, 8) COPY (ram, 0x402280, 8) ; out=tour_counter in0=tour_counter
+  00401279:6   ---  RETURN (const, 0x0, 8) , (register, 0x0, 8) ; in1=UNNAMED
+~~~
 
-This question comes up whenever someone wants to lift a binary into a compiler. Both P-code and LLVM IR have operations called “add” and “load.” Their surrounding contracts differ. Raw P-code can write overlapping architectural register bytes, uses named machine address spaces, and carries instruction-local control flow. LLVM IR gives computations SSA values and its own pointer, memory, and undefined-behavior rules. Translation needs a model for those differences.
+The `INDIRECT` at `0040126b:9` has the instruction address of the `STORE`. Its output is a new version of `(ram, 0x402280, 8)` that the `STORE` may have changed. Its second input is `(const, 0x2, 4)`, and 2 is the sequence time of the `STORE`. The `COPY` at `00401272:3` reads the storage after the `INDIRECT`, so the decompiled function returns `tour_counter` and not the constant 1. The raw listing of `tour_bump` has no `INDIRECT`. It has the `STORE` and a later `COPY` from the same `ram` varnode.
 
-Consider an eight-bit P-code `INT_ADD`. Its result is the low eight bits of the sum. A corresponding LLVM fragment can use an ordinary `add i8`:
+The two forms serve different tasks. Raw P-code is the starting point for **emulation of exact instruction effects**. High P-code is suited to **tracing a value through a function** and to type-aware pattern matching. [A gentle introduction to static analysis with P-code](https://v0iddeck.com/articles/static-analysis-ghidra-pcode) uses high P-code for taint-style traversal. [twevs' high-P-code case study](https://twevs.github.io/2023/03/10/using-high-p-code-to-detect-patterns-in-decompiler-output.html) uses it to identify PlayStation graphics patterns that are difficult to recover from isolated machine instructions.
+
+High P-code is not a single fixed result. Ghidra's [`DecompInterface.setSimplificationStyle` API](https://ghidra.re/ghidra_docs/api/ghidra/app/decompiler/DecompInterface.html) exposes styles such as `firstpass`, `normalize`, and `decompile`. `firstpass` gives a largely unmodified data-flow syntax tree, `normalize` omits type recovery and some final cleanup, and the default `decompile` performs the work aimed at C output. In the count table above, `tour_switch` has 16 operations under `normalize` and 11 under `decompile`. An analysis script that needs an early stack copy can obtain a different operation set from a script that requests the final C-oriented high P-code. Every recorded result should state the style. Two correct listings in different styles can otherwise appear to contradict each other.
+
+The simplification has a cost. [NCC Group's Ghostrings investigation](https://www.nccgroup.com/research/earlyremoval-in-the-conservatory-with-the-wrench-exploring-ghidra-s-decompiler-internals-to-make-automatic-p-code-analysis-scripts/) found that a decompiler simplification stage could remove stack-copy operations that its Go-string recovery needed to inspect. [PracticalPCode](https://github.com/kohnakagawa/PracticalPCode) uses high-level data flow to recover dynamically resolved Win32 API names. In both cases, the result depends on the P-code stage that the script reads and on the transformations applied before the script receives the operations.
+
+## Differences between P-code and LLVM IR
+
+A lift from a binary to a compiler representation cannot map P-code opcodes to LLVM IR instructions by name. Both P-code and LLVM IR have operations named "add" and "load", but the surrounding contracts differ. Raw P-code can write overlapping architectural register bytes, uses named machine address spaces, and carries instruction-local control flow. LLVM IR gives computations SSA values and has its own pointer, memory, and undefined-behavior rules. A translation requires a model for those differences.
+
+The result of an eight-bit P-code `INT_ADD` is the low eight bits of the sum. A corresponding LLVM fragment uses a plain `add i8`:
 
 ~~~llvm
 %sum = add i8 %a, %b
 %carry = icmp ult i8 %sum, %a
 ~~~
 
-The second line calculates unsigned carry for this addition. In an LLVM lift, the carry must be represented because a later machine branch may read it. Adding LLVM's `nsw` flag to the first line would assert that signed overflow cannot occur; if it does, LLVM produces a poison value. P-code's plain `INT_ADD` makes no such promise. The [LLVM language reference](https://llvm.org/docs/LangRef.html) defines these flags and poison behavior. A lift that adds `nsw` just because the machine instruction looked like ordinary C arithmetic has changed the program.
+The second line computes the unsigned carry of the addition, the value that `INT_CARRY` writes to `CF` in the `ADD AL,SIL` listing. An LLVM lift must represent the carry because a later machine branch can read it. The LLVM `nsw` flag on the first line would assert that signed overflow cannot occur. If signed overflow occurs, LLVM produces a poison value. A P-code `INT_ADD` makes no such assertion. The [LLVM language reference](https://llvm.org/docs/LangRef.html) defines these flags and the poison behavior. A lift that adds `nsw` because the machine instruction resembles C arithmetic changes the program.
 
-The pointer story is similar. High P-code `PTRADD` can encode an inferred array stride, while LLVM's `getelementptr` computes addresses under LLVM's pointer rules. Qualifiers such as `inbounds` introduce additional conditions whose violation can produce poison; the [LLVM GEP guide](https://llvm.org/docs/GetElementPtr.html) explains why this is more than decorative syntax. Machine pointer arithmetic may wrap or target bytes that do not belong to a recovered C object. A lifter has to justify each stronger LLVM claim, or keep a more explicit machine-state representation.
+Pointers differ in the same way. High P-code `PTRADD` can encode an inferred array stride, and LLVM's `getelementptr` computes addresses under LLVM's pointer rules. Qualifiers such as `inbounds` add conditions whose violation can produce poison. The [LLVM GEP guide](https://llvm.org/docs/GetElementPtr.html) explains why such a qualifier is semantic and not decorative. Machine pointer arithmetic can wrap or target bytes that do not belong to a recovered C object. A lifter must justify each stronger LLVM claim or keep a more explicit machine-state representation.
 
-This contrast also explains why **high P-code is attractive for understanding C** and **raw P-code is attractive for checking instruction effects**. Each has removed a different amount of machine detail. Neither turns an unfamiliar binary into a well-typed, exception-free LLVM program by simple opcode substitution.
+For the same reason, **high P-code suits the study of recovered C** and **raw P-code suits the verification of instruction effects**. Each form removes a different amount of machine detail. Neither form converts an unfamiliar binary into a well-typed, exception-free LLVM program by opcode substitution.
 
-## How to inspect it yourself
+## Inspection in Ghidra
 
-You can enable a P-code field in Ghidra's Listing. [Spinsel's walkthrough](https://spinsel.dev/2020/06/17/ghidra-brainfuck-processor-2.html) shows the field setup, including the “Display Raw Pcode” option. The listing is ideal for answering “what does this instruction do?” For repeatable inspection, save the following as a Ghidra Java script named `ExplainOneInstruction.java`. Put the cursor on an instruction and run it:
+Ghidra's Listing can display a P-code field. [Spinsel's walkthrough](https://spinsel.dev/2020/06/17/ghidra-brainfuck-processor-2.html) shows the field setup, including the **Display Raw Pcode** option. The Listing is suited to the inspection of single instructions. For repeatable inspection, save the following Ghidra Java script as `ExplainOneInstruction.java`, place the cursor on an instruction, and run the script:
 
 ~~~java
 import ghidra.app.script.GhidraScript;
@@ -543,9 +691,9 @@ public class ExplainOneInstruction extends GhidraScript {
 }
 ~~~
 
-The `true` argument requests the version that includes Ghidra's flow overrides, as documented by the [`Instruction` API](https://ghidra.re/ghidra_docs/api/ghidra/program/model/listing/Instruction.html). The script prints the opcode and each input separately because operand position can change meaning, as it did for `LOAD`'s special space ID. `getSeqnum().getTime()` distinguishes operations at the same machine instruction address. If you are building an analyzer, inspect these structured fields; parsing `op.toString()` is fragile.
+The `true` argument requests the version that includes Ghidra's flow overrides, as documented by the [`Instruction` API](https://ghidra.re/ghidra_docs/api/ghidra/program/model/listing/Instruction.html). The script prints the opcode and each input separately because the operand position can change the meaning, as with the space ID of `LOAD`. `getSeqnum().getTime()` distinguishes operations at the same machine instruction address. An analyzer should read these structured fields. A parser of `op.toString()` output is fragile.
 
-To see the *analyzed* view, use a different API. Save this as `ExplainHighPcode.java` and place the cursor inside a function:
+The analyzed form requires a different API. Save the following script as `ExplainHighPcode.java`, place the cursor inside a function, and run the script:
 
 ~~~java
 import java.util.Iterator;
@@ -601,57 +749,149 @@ public class ExplainHighPcode extends GhidraScript {
 }
 ~~~
 
-This script prints high P-code in Ghidra's `decompile` style. The [`DecompInterface` API](https://ghidra.re/ghidra_docs/api/ghidra/app/decompiler/DecompInterface.html) documents opening the program, checking completion, and obtaining `HighFunction`. Each `input.getDef()` points to the high-P-code operation that defined that input, when one is available. A constant or live-in value may have no local definition. Try changing the simplification style to `normalize` and compare the operation set. A high varnode's definition and uses can be followed through [`Varnode.getDef()` and `getDescendants()`](https://ghidra.re/ghidra_docs/api/ghidra/program/model/pcode/Varnode.html). The operation iterator alone is not an execution trace; branches and `MULTIEQUAL` inputs still require control-flow context.
+The script prints high P-code in Ghidra's `decompile` style. The [`DecompInterface` API](https://ghidra.re/ghidra_docs/api/ghidra/app/decompiler/DecompInterface.html) documents how to open the program, check completion, and obtain the `HighFunction`. Each `input.getDef()` returns the high P-code operation that defines that input, when one is available. A constant or a live-in value can have no local definition. To compare operation sets, change the simplification style to `normalize` and run the script again. The definition and the uses of a high varnode are available through [`Varnode.getDef()` and `getDescendants()`](https://ghidra.re/ghidra_docs/api/ghidra/program/model/pcode/Varnode.html). The operation iterator is not an execution trace. Branches and `MULTIEQUAL` inputs still require control-flow context.
 
-A useful inspection order is: locate the source instruction; read the raw operations and their widths; map register varnodes through the selected language; follow the high-P-code value chain if you need cross-block context; then compare the resulting C-like expression with the original effects. This order catches errors caused by trusting a nice-looking expression before checking how it was derived.
+The recommended inspection order is as follows:
 
-## Where P-code's model stops
+1. Locate the source instruction.
+2. Read the raw operations and their widths.
+3. Map the register varnodes through the selected language.
+4. Follow the high P-code value chain when cross-block context is required.
+5. Compare the resulting C-like expression with the original effects.
 
-P-code has a defined vocabulary, but some effects are intentionally represented as placeholders. `CALLOTHER` identifies a language-defined user operation. Its name and inputs do not automatically specify every side effect. Ghidra's [pseudo-operation reference](https://ghidra.re/ghidra_docs/languages/html/pseudo-ops.html) says such an operation may need architecture-specific handling or conservative black-box treatment. That is a meaningful warning for unusual instructions, hardware interactions, and virtualized or obfuscated code.
+This order detects the errors that occur when an expression is accepted before its derivation is checked.
 
-Likewise, `INT_DIV` defines an unsigned quotient but leaves division-by-zero behavior to surrounding modeling; the [operation reference](https://ghidra.re/ghidra_docs/languages/html/pcodedescription.html) does not make it an automatic processor trap. A direct call marker does not tell you what an imported library routine changes. A `LOAD` does not populate missing memory. High P-code can introduce type and alias assumptions that make a function readable while losing an effect a particular analysis wanted to observe.
+### Reproduction of the listings
 
-Researchers have studied these edges formally. [Naus, Verbeek, Walker, and Ravindran's P-code semantics work](https://link.springer.com/chapter/10.1007/978-3-031-25803-9_7) examines **high** P-code and the information needed to give it executable meaning. Its scope matters: findings about a decompiler-transformed representation should not be casually applied to every raw operation. The practical lesson is to name the P-code stage, the selected language, and the state assumptions behind any claimed execution result.
+The verbatim Ghidra listings in this article come from the fixture `pcode-tour.elf`. The site publishes the following files:
 
-John Toterhi's [Ghidra P-code emulation walkthrough](https://medium.com/@cetfor/emulating-ghidras-pcode-why-how-dd736d22dfb) makes that state requirement concrete by setting up registers, memory, a starting address, and steps in Ghidra's emulator. It is a useful bridge between reading a listing and asking “what would these operations do for this input?” An emulator answers that question for a supplied state and path. Static analysis asks a broader question about many possible states.
+- [`pcode-tour.s`](/examples/pcode-tour.s) is the hand-written x86-64 assembly source.
+- [`pcode-tour.c`](/examples/pcode-tour.c) is the C source of `tour_sum_weights`, `tour_pick`, and `tour_bump`.
+- [`pcode-tour.elf`](/examples/pcode-tour.elf) is the linked ELF.
+- [`DumpPcodeTour.java`](/examples/DumpPcodeTour.java) is the Ghidra headless script that writes the dump.
+- [`pcode-tour.txt`](/examples/pcode-tour.txt) is the dump.
 
-### The experiment has a boundary
+To build the ELF, run the following commands in the examples directory with `clang` and `ld.lld` from LLVM 22.1.0. `$TMP` is any scratch directory for the object files:
 
-Imagine you seed `RDI = 0x48` and `RSI = 0x08` at our function's entry. The nine `TEST` operations determine the flags. The branch determines the next instruction. But the later `RET` reads eight bytes from `RSP`. Unless a caller or test harness supplied those stack bytes, the return destination remains unknown. We can state the experiment as a small transition system:
+~~~sh
+clang --target=x86_64-unknown-linux-gnu -c pcode-tour.s -o $TMP/tour-asm.o
+clang --target=x86_64-unknown-linux-gnu -O1 -g -ffreestanding -fno-pic -fno-stack-protector -fno-asynchronous-unwind-tables -fdebug-compilation-dir=. -c pcode-tour.c -o $TMP/tour-c.o
+ld.lld -static -nostdlib --build-id=none --image-base=0x400000 -e tour_entry -o pcode-tour.elf $TMP/tour-asm.o $TMP/tour-c.o
+~~~
+
+To write the dump, run Ghidra 12.2 in headless mode with default auto-analysis:
+
+~~~sh
+analyzeHeadless <project dir> PcodeTour -import <examples dir>/pcode-tour.elf -scriptPath <examples dir> -postScript DumpPcodeTour.java <examples dir>/pcode-tour.txt -deleteProject
+~~~
+
+The header of the dump records the same commands, the Ghidra version, the language ID `x86:LE:64:default`, and the SHA-256 of the ELF.
+
+## Limits of the P-code model
+
+P-code has a defined vocabulary, but it represents some effects as placeholders. `CALLOTHER` identifies a language-defined user operation. The name and the inputs of the operation do not specify every side effect. Ghidra's [pseudo-operation reference](https://ghidra.re/ghidra_docs/languages/html/pseudo-ops.html) states that such an operation can require architecture-specific handling or conservative treatment as a black box. The limit applies to unusual instructions, hardware interactions, and virtualized or obfuscated code. The `SYSCALL` instruction of `tour_syscall` is an example:
+
+~~~text
+004011fe: 0f 05  SYSCALL
+  #0   RCX = COPY 0x401200:8
+       (register, 0x8, 8) COPY (const, 0x401200, 8)
+  #1   R11 = COPY rflags
+       (register, 0x98, 8) COPY (register, 0x280, 8)
+  #2   CALLOTHER "syscall"
+        ---  CALLOTHER (const, 0x5, 4)
+~~~
+
+Operations `#0` and `#1` copy the address of the next instruction to `RCX` and `rflags` to `R11`. The system call is the single operation `CALLOTHER "syscall"`. Its only input, `(const, 0x5, 4)`, identifies the user operation that the Listing form prints by name. The P-code states nothing about the kernel service or about the registers and memory that the service changes.
+
+`CMPXCHG.LOCK qword ptr [RDI],RDX` of `tour_cmpxchg` begins and ends with two further user operations:
+
+~~~text
+004011ac: f0 48 0f b1 17  CMPXCHG.LOCK qword ptr [RDI],RDX
+  #0   CALLOTHER "LOCK"
+        ---  CALLOTHER (const, 0x11, 4)
+  #1   $Ud400:8 = LOAD ram(RDI)
+       (unique, 0xd400, 8) LOAD (const, 0x1b1, 4) , (register, 0x38, 8)
+  #2   $U19ae00:8 = COPY $Ud400:8
+       (unique, 0x19ae00, 8) COPY (unique, 0xd400, 8)
+  #3   CF = INT_LESS RAX, $U19ae00:8
+       (register, 0x200, 1) INT_LESS (register, 0x0, 8) , (unique, 0x19ae00, 8)
+  #4   OF = INT_SBORROW RAX, $U19ae00:8
+       (register, 0x20b, 1) INT_SBORROW (register, 0x0, 8) , (unique, 0x19ae00, 8)
+  #5   $U19b000:8 = INT_SUB RAX, $U19ae00:8
+       (unique, 0x19b000, 8) INT_SUB (register, 0x0, 8) , (unique, 0x19ae00, 8)
+  #6   SF = INT_SLESS $U19b000:8, 0:8
+       (register, 0x207, 1) INT_SLESS (unique, 0x19b000, 8) , (const, 0x0, 8)
+  #7   ZF = INT_EQUAL $U19b000:8, 0:8
+       (register, 0x206, 1) INT_EQUAL (unique, 0x19b000, 8) , (const, 0x0, 8)
+  #8   $U58300:8 = INT_AND $U19b000:8, 0xff:8
+       (unique, 0x58300, 8) INT_AND (unique, 0x19b000, 8) , (const, 0xff, 8)
+  #9   $U58400:1 = POPCOUNT $U58300:8
+       (unique, 0x58400, 1) POPCOUNT (unique, 0x58300, 8)
+  #10  $U58500:1 = INT_AND $U58400:1, 1:1
+       (unique, 0x58500, 1) INT_AND (unique, 0x58400, 1) , (const, 0x1, 1)
+  #11  PF = INT_EQUAL $U58500:1, 0:1
+       (register, 0x202, 1) INT_EQUAL (unique, 0x58500, 1) , (const, 0x0, 1)
+  #12  CBRANCH <0>, ZF
+        ---  CBRANCH (const, 0x3, 4) , (register, 0x206, 1)
+  #13  RAX = COPY $U19ae00:8
+       (register, 0x0, 8) COPY (unique, 0x19ae00, 8)
+  #14  BRANCH <1>
+        ---  BRANCH (const, 0x3, 4)
+  <0>
+  #15  $Ud400:8 = COPY RDX
+       (unique, 0xd400, 8) COPY (register, 0x10, 8)
+  #16  STORE ram(RDI), $Ud400:8
+        ---  STORE (const, 0x1b1, 4) , (register, 0x38, 8) , (unique, 0xd400, 8)
+  <1>
+  #17  CALLOTHER "UNLOCK"
+        ---  CALLOTHER (const, 0x12, 4)
+~~~
+
+Operations `#0` and `#17` are `CALLOTHER "LOCK"` and `CALLOTHER "UNLOCK"`. Their names correspond to the `LOCK` prefix of the instruction, and their only inputs are the identifiers `(const, 0x11, 4)` and `(const, 0x12, 4)`. The operations between them express the compare and the conditional `STORE` as an ordinary sequence with instruction-local branches. The P-code does not define what the two user operations do. A consumer must supply any model of atomicity.
+
+Likewise, `INT_DIV` defines an unsigned quotient and leaves division-by-zero behavior to the surrounding model. The [operation reference](https://ghidra.re/ghidra_docs/languages/html/pcodedescription.html) does not define it as an automatic processor trap. A direct `CALL` operation does not state what an imported library routine changes. A `LOAD` does not populate missing memory. High P-code can introduce type and alias assumptions that make a function readable and remove an effect that a particular analysis needs to observe.
+
+These limits are the subject of formal study. [Naus, Verbeek, Walker, and Ravindran's P-code semantics work](https://link.springer.com/chapter/10.1007/978-3-031-25803-9_7) examines **high** P-code and the information required to give it executable meaning. The scope of that work is high P-code. Findings about a decompiler-transformed representation do not transfer automatically to every raw operation. A claimed execution result should therefore name the P-code stage, the selected language, and the state assumptions.
+
+John Toterhi's [Ghidra P-code emulation walkthrough](https://medium.com/@cetfor/emulating-ghidras-pcode-why-how-dd736d22dfb) demonstrates the state requirement. It sets up registers, memory, a starting address, and steps in Ghidra's emulator. An emulator determines what the operations do for one supplied state and one path. Static analysis addresses many possible states.
+
+### Scope of a seeded experiment
+
+When a run of the `TEST` fixture function is seeded with `RDI = 0x48` and `RSI = 0x08` at entry, the nine `TEST` operations determine the flags. The branch determines the next instruction. The later `RET` reads eight bytes from the address in `RSP`. Unless a caller or a test harness supplies those stack bytes, the return destination is unknown. The experiment is a transition system:
 
 $$ {#pcode-state-step}
 S_{i+1}=F_{\mathrm{op}_i}(S_i),\qquad
 S_i=(R_i,M_i,\mathrm{pc}_i).
 $$
 
-Here $R$ is register and temporary state, $M$ is memory, and $\mathrm{pc}$ identifies the current P-code operation or machine instruction. The function $F_{\mathrm{op}_i}$ is only defined for the inputs the operation actually has. For our `RET`, that includes eight readable stack bytes. We can calculate `ZF` from two registers without knowing the stack; we cannot calculate the return destination from those registers alone. This distinction prevents a local result from being mistaken for a whole-program result.
+Here $R$ is the register and temporary state, $M$ is memory, and $\mathrm{pc}$ identifies the current P-code operation or machine instruction. The function $F_{\mathrm{op}_i}$ is defined only for the inputs that the operation has. For the `RET`, those inputs include eight readable stack bytes. `ZF` is computable from the two registers without the stack. The return destination is not computable from those registers alone. A local result is therefore not a whole-program result.
 
-Ghidra's own [debugger emulation guide](https://ghidra.re/ghidra_docs/GhidraClass/Debugger/B2-Emulation.html) offers a useful warning: emulating a program image only approximates the operating system's loader, external library linkage needs additional modeling, and some uninitialized reads can appear as stale zero values in that workflow. The same guide notes that some language specifications were optimized for decompilation and can contain user operations an emulator cannot execute without handlers. [VoidStar's password-cracking walkthrough](https://voidstarsec.com/blog/ghidra-pcode) is a practical example of the power of seeded emulation: when the state and scope are chosen carefully, P-code can evaluate a difficult routine without running the entire target program.
+Ghidra's own [debugger emulation guide](https://ghidra.re/ghidra_docs/GhidraClass/Debugger/B2-Emulation.html) states three related limits: emulation of a program image only approximates the loader of the operating system, external library linkage requires additional modeling, and some uninitialized reads can appear as stale zero values in that workflow. The same guide notes that some language specifications were optimized for decompilation and can contain user operations that an emulator cannot execute without handlers. [VoidStar's password-cracking walkthrough](https://voidstarsec.com/blog/ghidra-pcode) is a practical example of seeded emulation. With a carefully chosen state and scope, P-code emulation evaluates a difficult routine without execution of the entire target program.
 
-When reading an emulation result, ask four questions in order:
+An emulation result should state the following four items, in order:
 
-1. **Which instruction and P-code operation did it start from?** An address alone can hide multiple operations and instruction-local branches.
-2. **Which register and memory bytes were supplied?** A register name is not a value, and a mapped page is not necessarily initialized data.
-3. **Which external effects were modeled?** Imports, system calls, and `CALLOTHER` do not acquire behavior merely because execution reached them.
-4. **What was actually observed?** A successful local path shows behavior for that seed. It does not prove that every path has been explored.
+1. **The starting instruction and P-code operation.** An address alone can hide multiple operations and instruction-local branches.
+2. **The supplied register and memory bytes.** A register name is not a value, and a mapped page is not necessarily initialized data.
+3. **The modeled external effects.** Imports, system calls, and `CALLOTHER` operations do not acquire behavior because execution reaches them.
+4. **The observed result.** A successful local path shows behavior for that seed. It does not prove that every path has been explored.
 
-## A brief note on HydIR
+## P-code in HydIR
 
-HydIR uses Ghidra automatically as a frontend and imports **raw** P-code with source bytes, addresses, varnodes, operation order, and register-space information. The raw operations feed its Rust semantics and bounded lift; Ghidra's optional high P-code is kept as separate decompiler evidence. This follows the division above: a concise high-level value is useful for explanation, while the ordered raw effects are what a concrete executor must account for.
+HydIR uses Ghidra automatically as a frontend and imports **raw** P-code with source bytes, addresses, varnodes, operation order, and register-space information. The raw operations are the input to its Rust semantics and its bounded lift. Ghidra's optional high P-code is kept as separate decompiler evidence. This design follows the division described above. A concise high-level value is useful for explanation, and the ordered raw effects are what a concrete executor must account for.
 
-For the `TEST` example, the useful HydIR question is specific: given `RDI = 0x48` and `RSI = 0x08`, does the modeled path set `ZF` to zero and fall through at `0x2013d9`? With `RDI = 0x40`, does it take the branch? Both paths were run against the saved fixture. If a necessary memory byte, user operation, or target is unknown, the result reports that source site instead of inventing a continuation. Readers who want the implementation can inspect the [exporter](https://github.com/Achxy/hydir-2/blob/34dbb5b11d71e43feb10e8e83e87f307b92012eb/integrations/ghidra/HydIRSnapshot.java) and [P-code model](https://github.com/Achxy/hydir-2/blob/34dbb5b11d71e43feb10e8e83e87f307b92012eb/crates/hydir-ir/src/pcode.rs).
+For the `TEST` example, the relevant HydIR check is specific. With `RDI = 0x48` and `RSI = 0x08`, the check is whether the modeled path sets `ZF` to zero and falls through at `0x2013d9`. With `RDI = 0x40`, the check is whether the modeled path takes the branch. Both paths were run against the saved fixture. If a required memory byte, user operation, or target is unknown, the result reports that source site and does not invent a continuation. The implementation is in the [exporter](https://github.com/Achxy/hydir-2/blob/34dbb5b11d71e43feb10e8e83e87f307b92012eb/integrations/ghidra/HydIRSnapshot.java) and the [P-code model](https://github.com/Achxy/hydir-2/blob/34dbb5b11d71e43feb10e8e83e87f307b92012eb/crates/hydir-ir/src/pcode.rs).
 
-P-code is valuable because it makes small effects visible. Once you learn to read a varnode's space and width, follow an output into the next operation, and distinguish instruction translation from decompiler analysis, a mysterious line of C becomes a chain you can inspect. That skill transfers to emulator scripts, slicing, decompiler debugging, and any framework built on Ghidra's frontend.
+P-code makes the individual effects of an instruction explicit. A reader who identifies the space and width of each varnode, follows each output to the operations that read it, and separates instruction translation from decompiler analysis can trace a line of decompiled C to the operations that produce it. The same method applies to emulator scripts, slicing, decompiler debugging, and other tools built on Ghidra's frontend.
 
-## Reading list
+## Further reading
 
-- [Ghidra's SLEIGH manual](https://ghidra.re/ghidra_docs/languages/html/sleigh.html), [operation reference](https://ghidra.re/ghidra_docs/languages/html/pcodedescription.html), [pseudo operations](https://ghidra.re/ghidra_docs/languages/html/pseudo-ops.html), and [analysis-only operations](https://ghidra.re/ghidra_docs/languages/html/additionalpcode.html): the definitive definitions used throughout this article.
-- [Emulating Ghidra's PCode: Why/How](https://medium.com/@cetfor/emulating-ghidras-pcode-why-how-dd736d22dfb): a worked introduction to seeded P-code emulation.
-- [Ghidra's debugger emulation guide](https://ghidra.re/ghidra_docs/GhidraClass/Debugger/B2-Emulation.html) and [VoidStar's scripting walkthrough](https://voidstarsec.com/blog/ghidra-pcode): practical state, environment, and user-operation examples.
-- [Implementing a brainfuck CPU in Ghidra, part 2](https://spinsel.dev/2020/06/17/ghidra-brainfuck-processor-2.html): a small SLEIGH example that shows where unique varnodes come from and how to view raw P-code.
-- [A Gentle Introduction to Static Analysis with Ghidra Pcode](https://v0iddeck.com/articles/static-analysis-ghidra-pcode) and [using high P-code to detect patterns](https://twevs.github.io/2023/03/10/using-high-p-code-to-detect-patterns-in-decompiler-output.html): practical high-P-code dataflow examples.
-- [NCC Group's earlyremoval investigation](https://www.nccgroup.com/research/earlyremoval-in-the-conservatory-with-the-wrench-exploring-ghidra-s-decompiler-internals-to-make-automatic-p-code-analysis-scripts/) and [PracticalPCode](https://github.com/kohnakagawa/PracticalPCode): examples of what high-P-code transformation can hide and what it can make tractable.
-- [A Formal Semantics for P-Code](https://link.springer.com/chapter/10.1007/978-3-031-25803-9_7): a research treatment of high-P-code semantics.
-- [LLVM Language Reference](https://llvm.org/docs/LangRef.html) and [GetElementPtr FAQ](https://llvm.org/docs/GetElementPtr.html): the precise contracts behind the P-code-to-LLVM comparison.
+- [Ghidra's SLEIGH manual](https://ghidra.re/ghidra_docs/languages/html/sleigh.html), [operation reference](https://ghidra.re/ghidra_docs/languages/html/pcodedescription.html), [pseudo operations](https://ghidra.re/ghidra_docs/languages/html/pseudo-ops.html), and [analysis-only operations](https://ghidra.re/ghidra_docs/languages/html/additionalpcode.html) are the authoritative definitions used throughout this article.
+- [Emulating Ghidra's PCode: Why/How](https://medium.com/@cetfor/emulating-ghidras-pcode-why-how-dd736d22dfb) is a worked introduction to seeded P-code emulation.
+- [Ghidra's debugger emulation guide](https://ghidra.re/ghidra_docs/GhidraClass/Debugger/B2-Emulation.html) and [VoidStar's scripting walkthrough](https://voidstarsec.com/blog/ghidra-pcode) give practical examples of state, environment, and user operations.
+- [Implementing a brainfuck CPU in Ghidra, part 2](https://spinsel.dev/2020/06/17/ghidra-brainfuck-processor-2.html) is a small SLEIGH example that shows the origin of unique varnodes and the display of raw P-code.
+- [A Gentle Introduction to Static Analysis with Ghidra Pcode](https://v0iddeck.com/articles/static-analysis-ghidra-pcode) and [using high P-code to detect patterns](https://twevs.github.io/2023/03/10/using-high-p-code-to-detect-patterns-in-decompiler-output.html) are practical examples of high P-code data flow.
+- [NCC Group's earlyremoval investigation](https://www.nccgroup.com/research/earlyremoval-in-the-conservatory-with-the-wrench-exploring-ghidra-s-decompiler-internals-to-make-automatic-p-code-analysis-scripts/) and [PracticalPCode](https://github.com/kohnakagawa/PracticalPCode) show what a high P-code transformation can remove and what it can make tractable.
+- [A Formal Semantics for P-Code](https://link.springer.com/chapter/10.1007/978-3-031-25803-9_7) is a research treatment of high P-code semantics.
+- [LLVM Language Reference](https://llvm.org/docs/LangRef.html) and [GetElementPtr FAQ](https://llvm.org/docs/GetElementPtr.html) define the contracts behind the comparison of P-code and LLVM IR.
 
-The concrete `TEST` sequence and operation counts above come from HydIR's [checked-in Ghidra snapshot](https://github.com/Achxy/hydir-2/blob/34dbb5b11d71e43feb10e8e83e87f307b92012eb/tests/fixtures/ghidra_prism_bit_gate_oracle_v2.json), examined at repository revision [`34dbb5b`](https://github.com/Achxy/hydir-2/tree/34dbb5b11d71e43feb10e8e83e87f307b92012eb). The flag-name transcription is editorial; the snapshot retains the exact register and unique-space offsets.
+The `TEST` sequence and its operation counts come from HydIR's [checked-in Ghidra snapshot](https://github.com/Achxy/hydir-2/blob/34dbb5b11d71e43feb10e8e83e87f307b92012eb/tests/fixtures/ghidra_prism_bit_gate_oracle_v2.json), examined at repository revision [`34dbb5b`](https://github.com/Achxy/hydir-2/tree/34dbb5b11d71e43feb10e8e83e87f307b92012eb). The flag-name transcription is editorial. The snapshot retains the exact register and unique-space offsets. The listings whose instruction addresses begin with `004011` or `004012` are verbatim from [`pcode-tour.txt`](/examples/pcode-tour.txt), the output of Ghidra 12.2 with language `x86:LE:64:default` for [`pcode-tour.elf`](/examples/pcode-tour.elf). The SHA-256 of that ELF is `951950cc8afad80765109399a7b287ea89a935cf356f34a467de0248b512f699`. The address-space table and the operation-count table reproduce the `== SPACES` and `== COUNTS` sections of the same file.

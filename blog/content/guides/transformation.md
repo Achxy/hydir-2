@@ -6,16 +6,16 @@ own supported input subset, output artifact, and acceptance conditions.
 | Operation | Input and result | Required boundary |
 | --- | --- | --- |
 | Global effects | `analyze` and `analyze-spec` recover bounded direct-call and mapped-global read/write evidence, with provenance in the report and ProgramSpec. Unresolved calls or memory effects remain conservative. | This is a partial interprocedural analysis, not a complete call graph or alias proof. |
-| LLVM pass experiment | The legacy scalar lift is passed to LLVM 14 with a sequence of at most four unique names from `instcombine`, `sccp`, `simplifycfg`, and `dce`. The operation saves raw, canonical-before, after, report, and digest evidence. | Requires an asserted scalar prototype and trusted fixture; LLVM verification does not establish equivalent behavior. Remote experiments create a new immutable revision while retaining the original ELF bytes. |
-| Scalar patch | A versioned JSON document binds the source ELF SHA-256, sized `.text` symbol, asserted `u64(u64,u64)` prototype, and C-like return expression. Compilation checks the original scalar lift, region bytes, exits, stack restoration, interior-entry evidence, and relocations. A `PatchBundle` records typed PatchIR, byte differences, placement, hashes, and structural verification. | Requires explicit trusted-fixture, prototype, and entry-only assertions. A fitting replacement is written in place within a new ELF copy; a larger supported replacement uses an entry jump into a new executable segment. Neither path overwrites the original or claims behavioral verification. |
+| LLVM pass experiment | The legacy scalar lift is passed to LLVM 14 with a sequence of at most four unique names from `instcombine`, `sccp`, `simplifycfg`, and `dce`. The operation saves raw, canonical-before, after, report, and digest evidence. | Requires an asserted scalar prototype and trusted fixture. LLVM verification does not establish equivalent behavior. Remote experiments create a new immutable revision and retain the original ELF bytes. |
+| Scalar patch | A versioned JSON document binds the source ELF SHA-256, sized `.text` symbol, asserted `u64(u64,u64)` prototype, and C-like return expression. Compilation checks the original scalar lift, region bytes, exits, stack restoration, interior-entry evidence, and relocations. A `PatchBundle` records typed PatchIR, byte differences, placement, hashes, and structural verification. | Requires explicit trusted-fixture, prototype, and entry-only assertions. A replacement that fits is written in place within a new ELF copy. A larger supported replacement uses an entry jump into a new executable segment. Neither path overwrites the original or claims behavioral verification. |
 | Whole-executable rebuild | The separate freestanding path lifts a static ELF with sized `_start` and complete, non-overlapping `.text` symbol coverage into stateful LLVM IR, then links a bounded read/write/exit runtime. It emits a new ELF, IR, and report. | Requires direct control flow, supported instructions, definite state initialization, and a bounded data image. Stack accesses, indirect edges, and unsupported syscalls are refused. This worker is not an arbitrary-binary sandbox. |
 
 [![HydIR Region Studio showing artifact provenance, verification checks, release-gate warnings, and analyst annotations](../../../assets/screenshots/hydir-region-provenance.png)](../../../assets/screenshots/hydir-region-provenance.png)
 
-*Region Studio keeps source provenance, patch verification checks, release-gate warnings, and analyst annotations visible with the selected region. Warnings identify unmet conditions; they do not constitute approval to rewrite the binary.*
+*Region Studio displays source provenance, patch verification checks, release-gate warnings, and analyst annotations with the selected region. Warnings identify unmet conditions. They do not constitute approval to rewrite the binary.*
 
-The scalar patch document has this minimal form; the digest must match the
-input ELF exactly:
+The scalar patch document has the following minimal form. The digest must
+match the input ELF exactly:
 
 ```json
 {
@@ -27,7 +27,7 @@ input ELF exactly:
 }
 ```
 
-For local operations, the corresponding commands are:
+The corresponding commands for local operations are:
 
 ```bash
 cargo run --locked --bin hydirctl -- analyze program.elf
@@ -39,7 +39,7 @@ cargo run --locked --bin hydirctl -- rebuild program.elf --trusted-fixture --out
 
 The patch output is a separate ELF and can be reverted using its matching
 bundle when the recorded byte and hash checks pass. Remote mutations require
-the current project revision and an idempotency key; the service does not
+the current project revision and an idempotency key. The service does not
 execute the result.
 
 ## HydIR interchange and region contracts
@@ -66,14 +66,14 @@ cargo run --locked --bin hydirctl -- hydir-spec-report \
   program.proto program.elf
 ```
 
-`hydir-spec-inspect` validates the bounded document; `hydir-spec-region`
-constructs the selected CFG contract; `hydir-spec-lift` emits
-`PhysicalRegionIR` v1; `hydir-spec-decompile` requests a unit only where its
-proof obligations hold; and `hydir-spec-report` summarizes compatibility.
+`hydir-spec-inspect` validates the bounded document. `hydir-spec-region`
+constructs the selected CFG contract. `hydir-spec-lift` emits
+`PhysicalRegionIR` v1. `hydir-spec-decompile` requests a unit only where its
+proof obligations hold. `hydir-spec-report` summarizes compatibility.
 `PhysicalRegionIR` v1 covers every instruction in the pinned 23-region corpus.
-It records typed operations and operands, exact successors, register/flag and
+It records typed operations and operands, exact successors, register, flag, and
 memory effects, physical boundary locations, stack deltas, unresolved facts,
-and byte/digest provenance. Decoding alone does not imply lowering or
+and byte and digest provenance. Decoding alone does not imply lowering or
 replacement safety. The narrower structured-decision form binds imported flag
 inputs, both exact continuations, and unchanged live outputs before emitting
 LLVM-compatible text and deterministic C.

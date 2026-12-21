@@ -15,33 +15,35 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="White HydIR dragon logo on a blue background">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="/vendor/latex.css/style.css">
 <link rel="stylesheet" href="/styles.css">
 <script src="/assets/theme.js"></script>
 <title>Ghidra snapshots and execution — HydIR</title>
 </head>
 <body>
 <a class="skip" href="#content">Skip to content</a>
-<header class="site-header"><a class="brand" href="/" aria-label="HydIR home"><img src="/assets/hydir-logo.jpg" width="112" height="112" alt="HydIR dragon logo"><span>HydIR</span></a><nav class="site-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/blogs">Articles</a><a href="/guides" aria-current="page">Docs</a><a href="/tools">Tools</a><a href="/features">Features</a></nav><button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false">Dark mode</button></header>
+<header class="site-header"><a class="brand" href="/" aria-label="HydIR home"><img src="/assets/hydir-logo.jpg" width="722" height="831" alt="HydIR dragon logo"><span class="brand-name">HydIR</span><span class="brand-tagline">Binary analysis framework</span></a><form class="site-search" role="search" hidden><label for="site-search-input">Search HydIR</label><input id="site-search-input" type="search" autocomplete="off" spellcheck="false" placeholder="Search HydIR"><button type="submit">Search</button><ul id="site-search-results" hidden></ul></form><div class="site-tools"><a href="https://github.com/Achxy/hydir-2">GitHub</a><button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false">Dark mode</button></div></header>
+<div class="site-body">
+<nav class="site-sidebar" aria-label="Site"><div class="portal"><p class="portal-title">Navigation</p><ul><li><a href="/">Main page</a></li><li><a href="/blogs">Articles</a></li><li><a href="/guides" aria-current="page">Documentation</a></li><li><a href="/tools">Tools</a></li><li><a href="/features">Features</a></li></ul></div><div class="portal"><p class="portal-title">Learn</p><ul><li><a href="/start">Getting started</a></li><li><a href="/architecture">Architecture</a></li></ul></div><div class="portal"><p class="portal-title">Contribute</p><ul><li><a href="https://github.com/Achxy/hydir-2">Source code</a></li><li><a href="https://github.com/Achxy/hydir-2/issues">Report an issue</a></li><li><a href="https://github.com/Achxy/hydir-2/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="/#maintainers">Maintainers</a></li></ul></div></nav>
 <main class="site-main prose" id="content">
-<p class="eyebrow"><a href="/guides">Docs</a> / Ghidra snapshots and execution</p>
 <h1 id="ghidra-snapshot-exporter">Ghidra snapshot exporter</h1>
-<p class="doc-source">Repository reference · <a href="https://github.com/Achxy/hydir-2/blob/main/integrations/ghidra/README.md">integrations/ghidra/README.md</a> · source digest <code>2c3dbf6b2365</code></p>
+<nav class="page-tabs" aria-label="Page"><ul><li class="is-selected" aria-current="page"><a href="/docs/ghidra">Page</a></li><li><a href="https://github.com/Achxy/hydir-2/issues">Discussion</a></li></ul></nav><p class="site-sub">HydIR project documentation</p>
+<p class="eyebrow"><a href="/guides">Documentation</a> / Ghidra snapshots and execution</p>
+<p class="doc-source">Repository reference · <a href="https://github.com/Achxy/hydir-2/blob/main/integrations/ghidra/README.md">integrations/ghidra/README.md</a> · source digest <code>4a815cb7cb0e</code></p>
 <p>Raw P-code snapshots, managed projects, seed validation, concrete paths, LLVM state ABI, and independent execution oracles.</p>
-<nav class="doc-toc" aria-label="On this page"><p><strong>On this page</strong></p><ul><li><a href="#how-overlapping-varnodes-share-byte-state">How overlapping varnodes share byte state</a></li><li><a href="#independent-ghidra-execution-oracle">Independent Ghidra execution oracle</a></li><li><a href="#import-a-saved-ghidra-project">Import a saved Ghidra project</a></li><li><a href="#related-documentation">Related documentation</a></li></ul></nav>
-<section id="byte-state-explainer"><h2 id="how-overlapping-varnodes-share-byte-state">How overlapping varnodes share byte state<a class="heading-anchor" href="#how-overlapping-varnodes-share-byte-state" aria-label="Link to How overlapping varnodes share byte state">#</a></h2><p>A varnode names an address space, byte offset, and width. The width does not allocate a separate register. When two intervals overlap in the same space, a narrow write changes the bytes visible to a wider read. HydIR's standalone prefix maps those intervals into a compact buffer.</p>
-<figure class="technical-figure"><div class="technical-diagram sketch-diagram" tabindex="0" aria-label="Scrollable register alias diagram"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 230" role="img" aria-labelledby="alias-title"><title id="alias-title">Shared bytes in overlapping register varnodes</title><text x="30" y="32">Eight-byte view, low address first</text><path d="M45 54 Q350 50 655 53 Q671 54 670 70 L669 92 Q669 109 654 107 Q350 104 45 108 Q28 107 31 91 L30 70 Q30 52 45 54 Z" class="diagram-box"/><text x="70" y="86" text-anchor="middle">b0</text><text x="150" y="86" text-anchor="middle">b1</text><text x="230" y="86" text-anchor="middle">b2</text><text x="310" y="86" text-anchor="middle">b3</text><text x="390" y="86" text-anchor="middle">b4</text><text x="470" y="86" text-anchor="middle">b5</text><text x="550" y="86" text-anchor="middle">b6</text><text x="630" y="86" text-anchor="middle">b7</text><path d="M45 127 Q190 123 335 126 Q351 127 350 143 L349 165 Q349 182 334 180 Q190 177 45 181 Q28 180 31 164 L30 143 Q30 125 45 127 Z" class="diagram-highlight"/><text x="190" y="160" text-anchor="middle">Four-byte view: b0 … b3</text><text x="30" y="215" class="diagram-small">Shared bytes change; upper-byte clearing is a separate effect.</text></svg></div><figcaption>Illustrative little-endian byte layout, independent of architecture-specific register-space offsets.</figcaption></figure>
-<h3>A width alone does not imply zero extension</h3><p>Starting with <code>0x1122334455667788</code>, replacing only the low four bytes with <code>0xAABBCCDD</code> leaves <code>0x11223344AABBCCDD</code>. An x86 EAX write instead zeros the upper half of RAX. The clearing must come from the instruction's P-code effects; a four-byte varnode width does not establish it.</p><pre><code>Initial bytes:        88 77 66 55 44 33 22 11
+<nav class="doc-toc" aria-label="Contents"><p><strong>Contents</strong></p><ol><li><a href="#byte-state-shared-by-overlapping-varnodes">Byte state shared by overlapping varnodes</a></li><li><a href="#independent-ghidra-execution-oracle">Independent Ghidra execution oracle</a></li><li><a href="#saved-ghidra-project-import">Saved Ghidra project import</a></li><li><a href="#related-documentation">Related documentation</a></li></ol></nav>
+<section id="byte-state-explainer"><h2 id="byte-state-shared-by-overlapping-varnodes">Byte state shared by overlapping varnodes<a class="heading-anchor" href="#byte-state-shared-by-overlapping-varnodes" aria-label="Link to Byte state shared by overlapping varnodes">#</a></h2><p>A varnode names an address space, byte offset, and width. The width does not allocate a separate register. When two intervals overlap in the same space, a narrow write changes the bytes visible to a wider read. HydIR's standalone prefix maps those intervals into a compact buffer.</p>
+<figure class="technical-figure"><div class="technical-diagram sketch-diagram" tabindex="0" aria-label="Scrollable register alias diagram"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 230" role="img" aria-labelledby="alias-title"><title id="alias-title">Shared bytes in overlapping register varnodes</title><text x="30" y="32">Eight-byte view, low address first</text><path d="M45 54 Q350 50 655 53 Q671 54 670 70 L669 92 Q669 109 654 107 Q350 104 45 108 Q28 107 31 91 L30 70 Q30 52 45 54 Z" class="diagram-box"/><text x="70" y="86" text-anchor="middle">b0</text><text x="150" y="86" text-anchor="middle">b1</text><text x="230" y="86" text-anchor="middle">b2</text><text x="310" y="86" text-anchor="middle">b3</text><text x="390" y="86" text-anchor="middle">b4</text><text x="470" y="86" text-anchor="middle">b5</text><text x="550" y="86" text-anchor="middle">b6</text><text x="630" y="86" text-anchor="middle">b7</text><path d="M45 127 Q190 123 335 126 Q351 127 350 143 L349 165 Q349 182 334 180 Q190 177 45 181 Q28 180 31 164 L30 143 Q30 125 45 127 Z" class="diagram-highlight"/><text x="190" y="160" text-anchor="middle">Four-byte view: b0 to b3</text><text x="30" y="215" class="diagram-small">Shared bytes change. Upper-byte clearing is a separate effect.</text></svg></div><figcaption>Illustrative little-endian byte layout, independent of architecture-specific register-space offsets.</figcaption></figure>
+<h3>Varnode width and zero extension</h3><p>Given the initial value <code>0x1122334455667788</code>, a write of <code>0xAABBCCDD</code> to only the low four bytes leaves <code>0x11223344AABBCCDD</code>. An x86 EAX write instead zeros the upper half of RAX. The clearing must come from the P-code effects of the instruction. A four-byte varnode width does not establish it.</p><pre><code>Initial bytes:        88 77 66 55 44 33 22 11
 Low four-byte write:  DD CC BB AA
 Shared-byte result:   DD CC BB AA 44 33 22 11
-EAX with clearing:    DD CC BB AA 00 00 00 00</code></pre><p>The <code>byte_map</code> tells a caller where to seed state. The standalone prefix returns an operation count and stops at its declared boundary. The CFG module adds known-byte arrays and bounded RAM; neither interface invents an unseeded value.</p><p><a href="/articles/ghidra-pcode-explained">Explore register aliases and P-code operations interactively</a>.</p></section><p class="doc-source">Implementation references: <a href="https://github.com/Achxy/hydir-2/blob/main/crates/hydir-ir/src/pcode/state.rs">P-code byte state</a> · <a href="https://github.com/Achxy/hydir-2/blob/main/crates/hydir-ir/src/pcode/seed.rs">Seed validation</a></p>
+EAX with clearing:    DD CC BB AA 00 00 00 00</code></pre><p>The <code>byte_map</code> identifies where a caller seeds state. The standalone prefix returns an operation count and stops at its declared boundary. The CFG module adds known-byte arrays and bounded RAM. Neither interface invents an unseeded value.</p><p><a href="/articles/ghidra-pcode-explained">Interactive article on register aliases and Ghidra P-code operations</a>.</p></section><p class="doc-source">Implementation references: <a href="https://github.com/Achxy/hydir-2/blob/main/crates/hydir-ir/src/pcode/state.rs">P-code byte state</a> · <a href="https://github.com/Achxy/hydir-2/blob/main/crates/hydir-ir/src/pcode/seed.rs">Seed validation</a></p>
 
 <p><code>HydIRSnapshot.java</code> runs as a Ghidra post-analysis script. It exports a program
 function index, one function's <strong>raw instruction P-code</strong>, analyzed flow edges,
 call targets, memory blocks, defined symbols, and source-tagged function
-prototype evidence in Hydir snapshot schema v2. An optional decompiler section
+prototype evidence in HydIR snapshot schema v2. An optional decompiler section
 records bounded high P-code operations, SSA identities, variable names and type
-hints with source addresses and a completion status. Hydir treats this section
+hints with source addresses and a completion status. HydIR treats this section
 as Ghidra analysis evidence; raw instruction P-code remains the semantic input.
 These additional sections are optional so earlier v2 snapshots remain
 readable. The exporter does not lift, simplify, or type raw instruction P-code;
@@ -49,7 +51,7 @@ those steps belong to
 Hydir's Rust core. <code>HydIRExport.java</code> remains the separate v1 graph exporter.
 The optional type evidence includes bounded defined struct and union components
 with byte offsets and sizes. Bitfields and oversized composites are marked
-truncated; field evidence is not an asserted Hydir source type.</p>
+truncated; field evidence is not an asserted HydIR source type.</p>
 <h2 id="independent-ghidra-execution-oracle">Independent Ghidra execution oracle<a class="heading-anchor" href="#independent-ghidra-execution-oracle" aria-label="Link to Independent Ghidra execution oracle">#</a></h2>
 <p><code>HydIROracle.java</code> is a separate, bounded test oracle built on Ghidra 12.1.4's
 <a href="https://ghidra.re/ghidra_docs/api/ghidra/app/emulator/EmulatorHelper.html"><code>EmulatorHelper</code></a>.
@@ -64,14 +66,14 @@ the compared seeded paths.</p>
 <p>The focused <code>tests/ghidra_oracle_test.py</code> harness imports the real
 <code>demo/hydir-prism.elf</code> into headless Ghidra, executes two seeds through
 <code>hydir_stage_patch_portal</code>, and compares the Ghidra instruction path,
-<code>RAX</code>/<code>RDI</code>/<code>RSP</code>, return target, and stack bytes with Hydir's Rust
+<code>RAX</code>/<code>RDI</code>/<code>RSP</code>, return target, and stack bytes with HydIR's Rust
 <code>trace-path</code> result from <code>tests/fixtures/ghidra_prism_patch_portal_v2.json</code>.
 It also compares both outcomes of <code>hydir_stage_bit_gate</code>'s real <code>JZ</code> at
 <code>0x2013d9</code> against a fresh raw snapshot,
 <code>tests/fixtures/ghidra_prism_bit_gate_oracle_v2.json</code>. Both emulators start at
 that branch with an explicit <code>ZF</code> seed and compare source visits, final
 registers, return target, and stack bytes. The preceding <code>TEST</code> instruction
-contains a <code>POPCOUNT</code> P-code op that Hydir currently leaves opaque, so this
+contains a <code>POPCOUNT</code> P-code op that HydIR currently leaves opaque, so this
 test does not claim exact execution of the whole function from entry. The
 harness also checks that a direct call stops before the call. Run it with:</p>
 <pre><code class="language-powershell">$env:HYDIR_GHIDRA_HOME = 'C:\path\to\ghidra_12.1.4_PUBLIC'
@@ -83,7 +85,7 @@ in post-script arguments, so the harness encodes the four seed/watch lists as
 1–8-byte memory values, and 256 instruction steps. The fixture snapshot is
 from the same pinned binary, but the comparison executes a fresh Ghidra
 emulator session rather than replaying the snapshot as its oracle.</p>
-<p>Hydir normally launches headless Ghidra for the user. The default path builds
+<p>HydIR launches headless Ghidra itself by default. The default path builds
 and runs the pinned <code>Dockerfile.worker</code> image, including Ghidra 12.1.4 and JDK
 21. On a development machine, set <code>HYDIR_GHIDRA_HOME</code> to an unpacked Ghidra
 12.1.4 directory instead. The container path has not been run on the current
@@ -106,9 +108,9 @@ cargo run -p hydir-cli -- ghidra-snapshot llvm-cfg-simplified .\demo\hydir-prism
 cargo run -p hydir-cli -- ghidra-snapshot trace-prefix .\demo\hydir-prism.elf .\snapshot.json .\seed.json --max-ops 4096 --output .\trace.json
 cargo run -p hydir-cli -- ghidra-snapshot trace-path .\demo\hydir-prism.elf .\snapshot.json .\seed.json --start 0x2013d9 --max-ops 4096 --max-visits 1024 --output .\path.json
 </code></pre>
-<h2 id="import-a-saved-ghidra-project">Import a saved Ghidra project<a class="heading-anchor" href="#import-a-saved-ghidra-project" aria-label="Link to Import a saved Ghidra project">#</a></h2>
-<p>Experts can import one analyzed program from an existing, <strong>closed</strong> Ghidra
-project. Pass the original binary separately so Hydir can verify the project
+<h2 id="saved-ghidra-project-import">Saved Ghidra project import<a class="heading-anchor" href="#saved-ghidra-project-import" aria-label="Link to Saved Ghidra project import">#</a></h2>
+<p>HydIR imports one analyzed program from an existing, <strong>closed</strong> Ghidra
+project. Pass the original binary separately so HydIR can verify the project
 program's executable SHA-256. The <code>--program</code> value is the exact path inside
 the project, relative to its root; <code>--function</code> selects an entry from that
 program's function index.</p>
@@ -116,18 +118,18 @@ program's function index.</p>
   'C:\path\to\Analyst.gpr' --program ghidra_userop_rdtsc.elf `
   --function 0x201174 --output .\analyst-snapshot.json
 </code></pre>
-<p>Hydir copies the <code>.gpr</code> and matching <code>.rep</code> into isolated system scratch,
+<p>HydIR copies the <code>.gpr</code> and matching <code>.rep</code> into isolated system scratch,
 normalizes the copy's Ghidra project owner for its worker account, and processes
 only the selected program with <code>-noanalysis -readOnly</code>. Ghidra checks the
-project owner before processing even with <code>-readOnly</code>. Hydir then validates the
+project owner before processing even with <code>-readOnly</code>. HydIR then validates the
 domain path, binary digest, and snapshot before writing the result. It leaves
-the source project untouched and runs this expert route
+the source project untouched and runs this import
 fresh on each request. The checked-in
 <code>tests/fixtures/ghidra_userop_rdtsc_project.zip</code> is a real Ghidra 12.1.4
 project with the selected function renamed to <code>hydir_analyst_rdtsc</code> through
 <code>tests/fixtures/HydIRRenameFixture.java</code>; the container smoke test imports it
 and rejects a mismatched binary.</p>
-<p>For manual exporter debugging (PowerShell, with Ghidra 12.1.4 installed):</p>
+<p>To debug the exporter manually in PowerShell with Ghidra 12.1.4 installed, run:</p>
 <pre><code class="language-powershell">$ghidra = 'C:\path\to\ghidra_12.1.4_PUBLIC'
 $binary = (Resolve-Path '.\demo\hydir-prism.elf').Path
 $scripts = Join-Path $env:TEMP 'hydir-snapshot-scripts'
@@ -147,22 +149,22 @@ Without it, the exporter selects the first indexed function with a body. For a
 real caller, pass an entry from the function index so selection is explicit.
 The isolated script directory keeps Ghidra from compiling unrelated extension
 and legacy exporter Java files during this manual run.</p>
-<p>Hydir validates the export against the same binary and emits a versioned
+<p>HydIR validates the export against the same binary and emits a versioned
 PcodeFunctionIr artifact:</p>
 <pre><code class="language-powershell">cargo run -p hydir-cli -- ghidra-snapshot verify $binary $snapshot
 cargo run -p hydir-cli -- ghidra-snapshot pcode $binary $snapshot --output .\pcode-ir.json
 </code></pre>
-<p>Hydir's semantic artifact classifies a bounded integer/bitwise P-code subset
+<p>HydIR's semantic artifact classifies a bounded integer/bitwise P-code subset
 as exact operations and retains other operations as explicit opaque effects.
 The state artifact records ordered reads, writes, and possible effects for a
-selected function. The worker keeps an analyzed Ghidra project in Hydir's user
+selected function. The worker keeps an analyzed Ghidra project in HydIR's user
 cache and reuses it when another function is selected for the same binary and
 tool version. The desktop workbench also records each validated
 selected-function snapshot in its local project database. Identical results
 are deduplicated; saved content is hash checked and tied to the opened ELF
 digest. A project-save warning does not hide a successfully analyzed
 function. The database schema is v5; back up the database before opening it
-with an older Hydir build.
+with an older HydIR build.
 The <code>ghidra-project save|get</code> commands and <code>LocalGhidra.save_snapshot</code> /
 <code>saved_snapshot</code> allow an external script to preserve and reopen the same
 validated snapshot without rerunning Ghidra. <code>HYDIR_LOCAL_DB</code> can point to an
@@ -175,7 +177,7 @@ lists the memory map and symbols; RAM entries link to the selected source
 address.
 Function entries may also carry bounded Ghidra signature, parameter, return
 type, calling convention, and type-kind evidence. The exporter omits default
-signatures, and old v2 snapshots without prototypes remain valid. Hydir keeps
+signatures, and earlier v2 snapshots without prototypes remain valid. HydIR keeps
 analysis-derived signatures as evidence. Imported or user-defined signatures
 become model prototypes only when every type maps unambiguously and the pinned
 Ghidra language/compiler convention maps to the ELF ABI. Ghidra 12.1.4 calls
@@ -194,13 +196,13 @@ The CFG artifact joins instruction nodes to analyzed edges and keeps calls
 separate. Its completeness is explicitly <code>incomplete</code>, including when all
 visible edges have concrete targets.
 <code>coverage</code> inventories every raw P-code operation by opcode and distinguishes
-pure assignments modelled exactly under Hydir's P-code rules from opaque
+pure assignments modelled exactly under HydIR's P-code rules from opaque
 effects. Its bounded opaque-site list links source addresses to reasons. These
 counts do not establish equivalence to machine code. The same report is
 available from <code>LocalGhidra.artifact(&quot;coverage&quot;, ...)</code> and the desktop P-code
 view.
 <code>ghidra-snapshot llvm-op</code> emits LLVM for one selected exact operation. These
-artifacts are inspectable building blocks; they do not yet represent a complete
+artifacts are separately inspectable components; they do not yet represent a complete
 function lift or establish whole-function equivalence. The raw
 PcodeFunctionIr artifact reports <code>semantic_fidelity: unknown</code> and
 <code>verification: not_run</code>.
@@ -278,7 +280,7 @@ name in <code>userop_name</code> when Ghidra can resolve its constant ID; other 
 <p><code>selected_function.flow_edges</code> records fallthrough, branch, and call edges
 from Ghidra's analyzed instruction flow. A <code>null</code> target keeps computed or
 otherwise unresolved flow visible. <code>call_targets</code> indexes call sites
-separately; a resolved call target can be opened from Hydir's GUI. These are
+separately; a resolved call target can be opened from HydIR's GUI. These are
 Ghidra analysis facts rather than a proven complete CFG.</p>
 <p>The export fails on missing functions/instructions, mismatched input hashes,
 or any size cap: 65,536 functions, 256 address spaces, 16,384 selected
@@ -290,6 +292,7 @@ snapshot. The output file is replaced only after a complete snapshot is built.</
 <h2 id="related-documentation">Related documentation<a class="heading-anchor" href="#related-documentation" aria-label="Link to Related documentation">#</a></h2>
 <ul><li><a href="/docs/frida">Frida observation on Windows</a></li><li><a href="/docs/python-sdk">Python SDK and artifact APIs</a></li><li><a href="/docs/native-analysis">Native analysis: ELF to C</a></li><li><a href="/docs/first-run">First run and the PRISM showcase</a></li></ul>
 </main>
-<footer class="site-footer"><p><a href="/">HydIR</a> · <a href="https://github.com/Achxy/hydir-2">GitHub</a> · <a href="/#maintainers">Maintainers</a> · <a href="https://github.com/Achxy/hydir-2/blob/main/integrations/ghidra/README.md">Edit this page</a> · <a href="https://github.com/Achxy/hydir-2/blob/main/LICENSE">AGPL-3.0-only</a></p></footer>
+</div>
+<footer class="site-footer"><div class="footer-copy"><p>HydIR is open-source software licensed under the <a href="https://github.com/Achxy/hydir-2/blob/main/LICENSE">GNU Affero General Public License v3.0</a>. See the repository for license notices and contribution guidelines.</p><ul><li><a href="https://github.com/Achxy/hydir-2">Source code</a></li><li><a href="https://github.com/Achxy/hydir-2/issues">Report an issue</a></li><li><a href="https://github.com/Achxy/hydir-2/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="/#maintainers">Maintainers</a></li></ul></div><a class="footer-brand" href="/" aria-label="HydIR home"><img src="/assets/hydir-logo.jpg" width="722" height="831" alt="HydIR dragon logo"></a></footer>
 </body>
 </html>

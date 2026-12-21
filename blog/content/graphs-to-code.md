@@ -358,13 +358,6 @@ $$
 
 Since temporaries are fresh, evaluating one source cannot change another source's value. That directly establishes agreement with the simultaneous update. More elaborate out-of-SSA algorithms can reduce copies and temporary storage; the simple construction makes the semantic argument short.
 
-<section class="lab" id="copy-lab" hidden aria-labelledby="copy-lab-title">
-<h3 id="copy-lab-title">A phi edge that swaps two values</h3>
-<p>The incoming state is x = 7, y = 11. Compare the two ways of executing the same edge.</p>
-<div class="lab-controls"><button type="button" data-copy-mode="before" aria-pressed="true">Before the edge</button><button type="button" data-copy-mode="sequential" aria-pressed="false">Sequential copies</button><button type="button" data-copy-mode="parallel" aria-pressed="false">Parallel copies</button></div>
-<div role="status" aria-live="polite" aria-atomic="true"><p class="copy-result" id="copy-values">x = 7, y = 11</p><p id="copy-explanation">Both original values are still available.</p><pre id="copy-code">Incoming edge: (x, y) ← (y, x)</pre></div>
-</section>
-
 The copies are emitted inside the chosen branch arm before its `goto`. Thus each arm has its own edge semantics. There is no requirement to guess an original source-level `if` or `while` merely to emit correct direct control flow.
 
 The C parser also checks that every phi's predecessor set matches the graph's predecessor set. An operand from a nonexistent block, or a missing operand for a real edge, cannot be treated as an optional annotation.

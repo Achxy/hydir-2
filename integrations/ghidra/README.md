@@ -3,9 +3,9 @@
 `HydIRSnapshot.java` runs as a Ghidra post-analysis script. It exports a program
 function index, one function's **raw instruction P-code**, analyzed flow edges,
 call targets, memory blocks, defined symbols, and source-tagged function
-prototype evidence in Hydir snapshot schema v2. An optional decompiler section
+prototype evidence in HydIR snapshot schema v2. An optional decompiler section
 records bounded high P-code operations, SSA identities, variable names and type
-hints with source addresses and a completion status. Hydir treats this section
+hints with source addresses and a completion status. HydIR treats this section
 as Ghidra analysis evidence; raw instruction P-code remains the semantic input.
 These additional sections are optional so earlier v2 snapshots remain
 readable. The exporter does not lift, simplify, or type raw instruction P-code;
@@ -13,7 +13,7 @@ those steps belong to
 Hydir's Rust core. `HydIRExport.java` remains the separate v1 graph exporter.
 The optional type evidence includes bounded defined struct and union components
 with byte offsets and sizes. Bitfields and oversized composites are marked
-truncated; field evidence is not an asserted Hydir source type.
+truncated; field evidence is not an asserted HydIR source type.
 
 ## Independent Ghidra execution oracle
 
@@ -31,14 +31,14 @@ the compared seeded paths.
 The focused `tests/ghidra_oracle_test.py` harness imports the real
 `demo/hydir-prism.elf` into headless Ghidra, executes two seeds through
 `hydir_stage_patch_portal`, and compares the Ghidra instruction path,
-`RAX`/`RDI`/`RSP`, return target, and stack bytes with Hydir's Rust
+`RAX`/`RDI`/`RSP`, return target, and stack bytes with HydIR's Rust
 `trace-path` result from `tests/fixtures/ghidra_prism_patch_portal_v2.json`.
 It also compares both outcomes of `hydir_stage_bit_gate`'s real `JZ` at
 `0x2013d9` against a fresh raw snapshot,
 `tests/fixtures/ghidra_prism_bit_gate_oracle_v2.json`. Both emulators start at
 that branch with an explicit `ZF` seed and compare source visits, final
 registers, return target, and stack bytes. The preceding `TEST` instruction
-contains a `POPCOUNT` P-code op that Hydir currently leaves opaque, so this
+contains a `POPCOUNT` P-code op that HydIR currently leaves opaque, so this
 test does not claim exact execution of the whole function from entry. The
 harness also checks that a direct call stops before the call. Run it with:
 
@@ -54,7 +54,7 @@ in post-script arguments, so the harness encodes the four seed/watch lists as
 from the same pinned binary, but the comparison executes a fresh Ghidra
 emulator session rather than replaying the snapshot as its oracle.
 
-Hydir normally launches headless Ghidra for the user. The default path builds
+HydIR launches headless Ghidra itself by default. The default path builds
 and runs the pinned `Dockerfile.worker` image, including Ghidra 12.1.4 and JDK
 21. On a development machine, set `HYDIR_GHIDRA_HOME` to an unpacked Ghidra
 12.1.4 directory instead. The container path has not been run on the current
@@ -80,10 +80,10 @@ cargo run -p hydir-cli -- ghidra-snapshot trace-prefix .\demo\hydir-prism.elf .\
 cargo run -p hydir-cli -- ghidra-snapshot trace-path .\demo\hydir-prism.elf .\snapshot.json .\seed.json --start 0x2013d9 --max-ops 4096 --max-visits 1024 --output .\path.json
 ```
 
-## Import a saved Ghidra project
+## Saved Ghidra project import
 
-Experts can import one analyzed program from an existing, **closed** Ghidra
-project. Pass the original binary separately so Hydir can verify the project
+HydIR imports one analyzed program from an existing, **closed** Ghidra
+project. Pass the original binary separately so HydIR can verify the project
 program's executable SHA-256. The `--program` value is the exact path inside
 the project, relative to its root; `--function` selects an entry from that
 program's function index.
@@ -94,19 +94,19 @@ cargo run -p hydir-cli -- ghidra import-project .\tests\fixtures\ghidra_userop_r
   --function 0x201174 --output .\analyst-snapshot.json
 ```
 
-Hydir copies the `.gpr` and matching `.rep` into isolated system scratch,
+HydIR copies the `.gpr` and matching `.rep` into isolated system scratch,
 normalizes the copy's Ghidra project owner for its worker account, and processes
 only the selected program with `-noanalysis -readOnly`. Ghidra checks the
-project owner before processing even with `-readOnly`. Hydir then validates the
+project owner before processing even with `-readOnly`. HydIR then validates the
 domain path, binary digest, and snapshot before writing the result. It leaves
-the source project untouched and runs this expert route
+the source project untouched and runs this import
 fresh on each request. The checked-in
 `tests/fixtures/ghidra_userop_rdtsc_project.zip` is a real Ghidra 12.1.4
 project with the selected function renamed to `hydir_analyst_rdtsc` through
 `tests/fixtures/HydIRRenameFixture.java`; the container smoke test imports it
 and rejects a mismatched binary.
 
-For manual exporter debugging (PowerShell, with Ghidra 12.1.4 installed):
+To debug the exporter manually in PowerShell with Ghidra 12.1.4 installed, run:
 
 ```powershell
 $ghidra = 'C:\path\to\ghidra_12.1.4_PUBLIC'
@@ -130,7 +130,7 @@ real caller, pass an entry from the function index so selection is explicit.
 The isolated script directory keeps Ghidra from compiling unrelated extension
 and legacy exporter Java files during this manual run.
 
-Hydir validates the export against the same binary and emits a versioned
+HydIR validates the export against the same binary and emits a versioned
 PcodeFunctionIr artifact:
 
 ```powershell
@@ -138,17 +138,17 @@ cargo run -p hydir-cli -- ghidra-snapshot verify $binary $snapshot
 cargo run -p hydir-cli -- ghidra-snapshot pcode $binary $snapshot --output .\pcode-ir.json
 ```
 
-Hydir's semantic artifact classifies a bounded integer/bitwise P-code subset
+HydIR's semantic artifact classifies a bounded integer/bitwise P-code subset
 as exact operations and retains other operations as explicit opaque effects.
 The state artifact records ordered reads, writes, and possible effects for a
-selected function. The worker keeps an analyzed Ghidra project in Hydir's user
+selected function. The worker keeps an analyzed Ghidra project in HydIR's user
 cache and reuses it when another function is selected for the same binary and
 tool version. The desktop workbench also records each validated
 selected-function snapshot in its local project database. Identical results
 are deduplicated; saved content is hash checked and tied to the opened ELF
 digest. A project-save warning does not hide a successfully analyzed
 function. The database schema is v5; back up the database before opening it
-with an older Hydir build.
+with an older HydIR build.
 The `ghidra-project save|get` commands and `LocalGhidra.save_snapshot` /
 `saved_snapshot` allow an external script to preserve and reopen the same
 validated snapshot without rerunning Ghidra. `HYDIR_LOCAL_DB` can point to an
@@ -161,7 +161,7 @@ lists the memory map and symbols; RAM entries link to the selected source
 address.
 Function entries may also carry bounded Ghidra signature, parameter, return
 type, calling convention, and type-kind evidence. The exporter omits default
-signatures, and old v2 snapshots without prototypes remain valid. Hydir keeps
+signatures, and earlier v2 snapshots without prototypes remain valid. HydIR keeps
 analysis-derived signatures as evidence. Imported or user-defined signatures
 become model prototypes only when every type maps unambiguously and the pinned
 Ghidra language/compiler convention maps to the ELF ABI. Ghidra 12.1.4 calls
@@ -183,13 +183,13 @@ The CFG artifact joins instruction nodes to analyzed edges and keeps calls
 separate. Its completeness is explicitly `incomplete`, including when all
 visible edges have concrete targets.
 `coverage` inventories every raw P-code operation by opcode and distinguishes
-pure assignments modelled exactly under Hydir's P-code rules from opaque
+pure assignments modelled exactly under HydIR's P-code rules from opaque
 effects. Its bounded opaque-site list links source addresses to reasons. These
 counts do not establish equivalence to machine code. The same report is
 available from `LocalGhidra.artifact("coverage", ...)` and the desktop P-code
 view.
 `ghidra-snapshot llvm-op` emits LLVM for one selected exact operation. These
-artifacts are inspectable building blocks; they do not yet represent a complete
+artifacts are separately inspectable components; they do not yet represent a complete
 function lift or establish whole-function equivalence. The raw
 PcodeFunctionIr artifact reports `semantic_fidelity: unknown` and
 `verification: not_run`.
@@ -276,7 +276,7 @@ name in `userop_name` when Ghidra can resolve its constant ID; other ops use
 `selected_function.flow_edges` records fallthrough, branch, and call edges
 from Ghidra's analyzed instruction flow. A `null` target keeps computed or
 otherwise unresolved flow visible. `call_targets` indexes call sites
-separately; a resolved call target can be opened from Hydir's GUI. These are
+separately; a resolved call target can be opened from HydIR's GUI. These are
 Ghidra analysis facts rather than a proven complete CFG.
 
 The export fails on missing functions/instructions, mismatched input hashes,
